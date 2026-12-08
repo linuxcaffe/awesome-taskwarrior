@@ -70,6 +70,7 @@ def world(tmp_path, monkeypatch):
     init(reg, reg_remote)
     monkeypatch.setenv('HOME', str(home))
     monkeypatch.setattr(ma, 'SCRIPT_DIR', reg)
+    monkeypatch.setenv('FLEET_REGISTRY_DIR', str(reg / 'registry.d'))   # the pre-push guard's registry
     monkeypatch.chdir(app)
 
     fetched = []

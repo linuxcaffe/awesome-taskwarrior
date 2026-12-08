@@ -66,6 +66,7 @@ def world(tmp_path, monkeypatch):
     init(reg, reg_remote)
     monkeypatch.setenv('HOME', str(home))
     monkeypatch.setattr(ma, 'SCRIPT_DIR', reg)
+    monkeypatch.setenv('FLEET_REGISTRY_DIR', str(reg / 'registry.d'))   # the pre-push guard's registry
     monkeypatch.setattr(ma, '_verify_published', lambda path: True)   # no network (4.21.0's check)
     monkeypatch.chdir(app)
     return SimpleNamespace(app=app, reg=reg, app_remote=app_remote, reg_remote=reg_remote)

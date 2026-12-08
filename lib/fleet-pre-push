@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""fleet-pre-push: a git pre-push hook for awesome-taskwarrior fleet apps (anti-drift plan, guard B).
+
+tw -I / tw -u fetch an app's files= from the head of the branch its base_url names, and check every
+code entry (not :doc) against the registry's checksums. So a push to that branch that changes a code
+file the registry lists breaks every fresh install until the registry catches up. This hook refuses
+such a push:
+
+- A plain `git push` to the base_url branch: every code entry in the registry's .meta must match,
+  at the pushed commit, the registry's checksum.
+- A push by make-awesome (MAKE_AWESOME_PUBLISH set: a publish, and the registry follows it): every
+  code entry in the pushed commit's .meta must match that .meta's checksum.
+
+:doc entries never block (tw never checks them). Other branches, tags, deletions, apps the registry
+doesn't know and repos with no .meta pass. No network: the registry is the local awesome-taskwarrior
+checkout this script lives in (FLEET_REGISTRY_DIR overrides, for tests).
+
+A repo's own pre-push hook, if it had one, was moved to pre-push.local by make-awesome; it runs
+first, with the same arguments and input, and must pass too.
+
+Installed by make-awesome (--push, or --fleet --hooks) as a link in .git/hooks/pre-push.
+Override for one push: git push --no-verify
+"""
+import hashlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+RAW = 'https://raw.githubusercontent.com/'
+ZERO = '0' * 40
+
+
+def git(*args):
+    r = subprocess.run(['git', *args], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def fields(text):
+    out = {}
+    for line in text.splitlines():
+        if line.startswith('#') or '=' not in line:
+            continue
+        k, v = line.split('=', 1)
+        out.setdefault(k.strip(), v.strip())
+    return out
+
+
+def entries(f):
+    """(name, type, checksum) per files= entry."""
+    sums = [c.strip() for c in f.get('checksums', '').split(',')]
+    out = []
+    for i, e in enumerate(x for x in f.get('files', '').split(',') if x.strip()):
+        parts = e.strip().split(':')
+        out.append((parts[0], parts[1] if len(parts) > 1 else '', sums[i] if i < len(sums) else ''))
+    return out
+
+
+def base_branch(f):
+    base = f.get('base_url', '')
+    return '/'.join(base[len(RAW):].split('/')[2:]) if base.startswith(RAW) else ''
+
+
+def registry_dir():
+    env = os.environ.get('FLEET_REGISTRY_DIR')
+    return Path(env) if env else Path(__file__).resolve().parent.parent / 'registry.d'
+
+
+def check(sha, branch):
+    """Problems pushing commit sha to branch: [(app, file, type, why)]."""
+    listing = git('ls-tree', '--name-only', sha)
+    metas = sorted(n for n in (listing or b'').decode().splitlines() if n.endswith('.meta'))
+    if not metas:
+        return []
+    meta_name = metas[0]
+    app = meta_name[:-len('.meta')]
+    reg_meta = registry_dir() / meta_name
+    if not reg_meta.is_file():
+        return []                                    # the registry doesn't know it: nothing installs it
+    reg = fields(reg_meta.read_text(errors='replace'))
+    if branch != base_branch(reg):
+        return []                                    # installs don't fetch this branch
+
+    if os.environ.get('MAKE_AWESOME_PUBLISH'):
+        pushed = git('show', f'{sha}:{meta_name}')
+        judge, against = entries(fields((pushed or b'').decode(errors='replace'))), f'{meta_name} in this commit'
+    else:
+        judge, against = entries(reg), f"the registry's {meta_name}"
+
+    problems = []
+    for name, ftype, want in judge:
+        if ftype == 'doc' or not want:
+            continue
+        blob = git('cat-file', 'blob', f'{sha}:{name}')
+        if blob is None:
+            problems.append((app, name, ftype, 'missing from this commit'))
+        elif hashlib.sha256(blob).hexdigest() != want:
+            problems.append((app, name, ftype, f"doesn't match the checksum in {against}"))
+    return problems
+
+
+def main(argv):
+    data = sys.stdin.buffer.read()
+
+    local = git('rev-parse', '--git-path', 'hooks/pre-push.local')
+    if local:
+        local = Path(local.decode().strip())
+        if local.is_file() and os.access(local, os.X_OK):
+            r = subprocess.run([str(local), *argv[1:]], input=data)
+            if r.returncode != 0:
+                return r.returncode
+
+    problems, branches = [], set()
+    for line in data.decode(errors='replace').splitlines():
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        _, lsha, rref, _ = parts
+        if lsha == ZERO or not rref.startswith('refs/heads/'):
+            continue
+        found = check(lsha, rref[len('refs/heads/'):])
+        if found:
+            branches.add(rref[len('refs/heads/'):])
+            problems += found
+
+    if not problems:
+        return 0
+    app = problems[0][0]
+    err = sys.stderr
+    print(f"fleet-pre-push: refusing to push {', '.join(sorted(branches))}: tw -I {app} installs from it,", file=err)
+    for _, name, ftype, why in problems:
+        print(f"  {name} ({ftype}) {why}", file=err)
+    print(f"so tw -I {app} would fail its checksums. Publish instead: make-awesome.py --push \"msg\"", file=err)
+    print("(it brings the .meta and the registry along), or push to another branch.", file=err)
+    print("Override for this push: git push --no-verify", file=err)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

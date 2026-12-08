@@ -17,7 +17,7 @@ Pipeline order: debug → testing → timing → stdhelp → meta → install �
 Single command: make-awesome.py "commit message"  — runs full pipeline
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.21.0
+Version: 4.22.0
 """
 
 import ast
@@ -31,13 +31,14 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.21.0"
+VERSION = "4.22.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
 # Project mode — running from any other project directory
 SCRIPT_DIR     = Path(__file__).resolve().parent
 IS_FLEET_MODE  = Path.cwd() == SCRIPT_DIR
+FLEET_PRE_PUSH = SCRIPT_DIR / 'lib' / 'fleet-pre-push'   # anti-drift guard B (4.22.0)
 
 # ANSI color codes
 class Colors:
@@ -2718,7 +2719,7 @@ def _git_push_project() -> bool:
     if _hook_exists('pre-push'):
         msg("  the repo's pre-push hook runs now; its output follows")
     sys.stdout.flush()
-    if subprocess.run(['git', 'push']).returncode != 0:
+    if subprocess.run(['git', 'push'], env=_PUBLISH_ENV()).returncode != 0:
         error("Git push failed (see above)")
         return False
     success("Project pushed")
@@ -2735,6 +2736,65 @@ def _hook_exists(name: str, path: Path = None) -> bool:
     if not hook.is_absolute():
         hook = (path or Path('.')) / hook
     return hook.is_file() and os.access(hook, os.X_OK)
+
+
+def _PUBLISH_ENV() -> dict:
+    """The environment for make-awesome's own app push: tells fleet-pre-push this is a publish, so
+    the pushed code need only match the pushed .meta (the registry follows it)."""
+    return {**os.environ, 'MAKE_AWESOME_PUBLISH': '1'}
+
+
+def install_fleet_hook(path: Path, dry_run: bool = False) -> str:
+    """Link lib/fleet-pre-push as the repo's pre-push hook (4.22.0, anti-drift B).
+
+    'installed' (linked), 'present' (already ours), 'chained' (the repo's own pre-push moved to
+    pre-push.local, which ours runs first), 'conflict' (a pre-push and a pre-push.local both exist:
+    left alone), 'not-a-repo'. With dry_run, says what it would do and changes nothing."""
+    if not path.is_dir():
+        return 'not-a-repo'
+    r = subprocess.run(['git', 'rev-parse', '--git-path', 'hooks/pre-push'],
+                       cwd=path, capture_output=True, text=True)
+    if r.returncode != 0:
+        return 'not-a-repo'
+    hook = Path(r.stdout.strip())
+    if not hook.is_absolute():
+        hook = path / hook
+    local = hook.with_name('pre-push.local')
+    if hook.is_symlink() and hook.resolve() == FLEET_PRE_PUSH.resolve():
+        return 'present'
+    if hook.exists() or hook.is_symlink():
+        if local.exists():
+            return 'conflict'
+        if not dry_run:
+            hook.rename(local)
+            hook.symlink_to(FLEET_PRE_PUSH)
+        return 'chained'
+    if not dry_run:
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.symlink_to(FLEET_PRE_PUSH)
+    return 'installed'
+
+
+def _say_hook(name: str, status: str, dry_run: bool = False):
+    if dry_run and status in ('installed', 'chained'):
+        msg(f"  [{name}] [dry-run] would install the pre-push guard"
+            + (" (the repo's own pre-push moved to pre-push.local)" if status == 'chained' else ''))
+        return
+    text = {'installed': 'pre-push guard installed',
+            'present':   'pre-push guard present',
+            'chained':   "pre-push guard installed; the repo's own pre-push moved to pre-push.local, run first",
+            'conflict':  'pre-push guard NOT installed: pre-push and pre-push.local both exist',
+            'not-a-repo': 'not a git repo'}[status]
+    (warn if status in ('conflict', 'not-a-repo') else msg)(f"  [{name}] {text}")
+
+
+def cmd_fleet_hooks(apps: list, dry_run: bool = False) -> int:
+    """--fleet --hooks: link the pre-push guard into every fleet app's repo."""
+    for app in apps:
+        if app.get('skip'):
+            continue
+        _say_hook(app['name'], install_fleet_hook(app['path'], dry_run), dry_run)
+    return 0
 
 
 _RAW_RETRY_WAIT = 5     # seconds between tries when raw GitHub doesn't serve a just-pushed SHA yet
@@ -3044,6 +3104,9 @@ def cmd_push(args, commit_msg: str = None) -> int:
 
     # Step 1: Push the project repo
     msg("--- Project repo ---")
+    status = install_fleet_hook(Path('.'))
+    if status != 'present':
+        _say_hook(project_name, status)
     if not push_project_repo(commit_msg):
         error("Stopped: the registry is unchanged")
         return 1
@@ -4155,6 +4218,9 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
         _git(path, 'add', '-A')
         _git(path, 'reset', 'HEAD', '--', '*.orig')
 
+        status = install_fleet_hook(path)
+        if status != 'present':
+            _say_hook(name, status)
         # 4.21.0: hooks speak (see push_project_repo)
         if _hook_exists('pre-commit', path):
             msg(f"    {name}'s pre-commit hook runs now; its output follows")
@@ -4165,7 +4231,7 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
             continue
 
         sys.stdout.flush()
-        if subprocess.run(['git', 'push'], cwd=path).returncode != 0:
+        if subprocess.run(['git', 'push'], cwd=path, env=_PUBLISH_ENV()).returncode != 0:
             error(f"  FAIL  [{name}]  push failed (see above)")
             results.append((name, 'FAIL', 'push failed'))
             continue
@@ -4486,6 +4552,7 @@ def cmd_fleet(args) -> int:
     do_discover  = getattr(args, 'discover',  False)
     do_apply     = getattr(args, 'apply',     False)
     grep_pat     = getattr(args, 'grep',      None)
+    do_hooks     = getattr(args, 'hooks',     False)
 
     # Normalise: --ipush feeds into the same push path with interactive=True
     if ipush_msg is not None and push_msg is None:
@@ -4494,6 +4561,8 @@ def cmd_fleet(args) -> int:
     any_stage = any([do_timing, do_debug, do_testing, do_envar, do_gitignore])
 
     # Sub-commands: query / list / discover / add / remove (no stage ops)
+    if do_hooks:
+        return cmd_fleet_hooks(apps, dry_run=dry_run)
     if grep_pat is not None:
         return cmd_fleet_grep(apps, grep_pat)
     if query_terms is not None:
@@ -4661,6 +4730,8 @@ def main():
                        help='Regenerate registry.d/index.json from registry.d/*.meta [fleet-mode only]')
     parser.add_argument('--checksum', action='store_true',
                        help='Recalculate .meta checksums across fleet [fleet-mode only]')
+    parser.add_argument('--hooks', action='store_true',
+                       help='With --fleet: link the pre-push guard (lib/fleet-pre-push) into every app repo')
     parser.add_argument('--nointeract', action='store_true',
                        help='Scan hooks for interactive patterns; check/inject TW_NOINTERACT guards')
     parser.add_argument('--fix', action='store_true',
