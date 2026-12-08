@@ -17,7 +17,7 @@ Pipeline order: debug → testing → timing → stdhelp → meta → install �
 Single command: make-awesome.py "commit message"  — runs full pipeline
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.20.0
+Version: 4.21.0
 """
 
 import ast
@@ -31,7 +31,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.20.0"
+VERSION = "4.21.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2691,19 +2691,20 @@ def push_project_repo(commit_msg: str) -> bool:
 
         msg("Git add...")
         subprocess.run(['git', 'add', '.'], check=True)
+        if subprocess.run(['git', 'diff', '--cached', '--quiet']).returncode == 0:
+            msg("Nothing to commit after staging")
+            return True
 
+        # 4.21.0: the hook's output passes through. Under capture_output vit's ~2 min pre-commit
+        # suite put nothing on screen, --push looked hung, and a Ctrl-C there began 2026-12-08's
+        # half-release.
         msg(f"Commit: {commit_msg}")
-        result = subprocess.run(['git', 'commit', '-m', commit_msg],
-                              capture_output=True, text=True)
-
-        if result.returncode != 0:
-            if 'nothing to commit' in result.stdout or 'nothing to commit' in result.stderr:
-                msg("Nothing to commit after staging")
-                return True
-            else:
-                error("Git commit failed")
-                print(result.stderr)
-                return False
+        if _hook_exists('pre-commit'):
+            msg("  the repo's pre-commit hook runs now; its output follows (it can take a while)")
+        sys.stdout.flush()
+        if subprocess.run(['git', 'commit', '-m', commit_msg]).returncode != 0:
+            error("Git commit failed (see above)")
+            return False
 
         return _git_push_project()
 
@@ -2714,12 +2715,88 @@ def push_project_repo(commit_msg: str) -> bool:
 
 def _git_push_project() -> bool:
     msg("Push...")
-    result = subprocess.run(['git', 'push'], capture_output=True, text=True)
-    if result.returncode != 0:
-        error("Git push failed")
-        print(result.stderr)
+    if _hook_exists('pre-push'):
+        msg("  the repo's pre-push hook runs now; its output follows")
+    sys.stdout.flush()
+    if subprocess.run(['git', 'push']).returncode != 0:
+        error("Git push failed (see above)")
         return False
     success("Project pushed")
+    return True
+
+
+def _hook_exists(name: str, path: Path = None) -> bool:
+    """The repo at path (default cwd) has an executable git hook called name (core.hooksPath honoured)."""
+    r = subprocess.run(['git', 'rev-parse', '--git-path', f'hooks/{name}'],
+                       cwd=path, capture_output=True, text=True)
+    if r.returncode != 0:
+        return False
+    hook = Path(r.stdout.strip())
+    if not hook.is_absolute():
+        hook = (path or Path('.')) / hook
+    return hook.is_file() and os.access(hook, os.X_OK)
+
+
+_RAW_RETRY_WAIT = 5     # seconds between tries when raw GitHub doesn't serve a just-pushed SHA yet
+
+
+def _fetch_url(url: str):
+    """The bytes at url, or None (any HTTP or network error)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return r.read()
+    except Exception:
+        return None
+
+
+def _meta_entries(meta_file: Path) -> list:
+    """(name, type, checksum) for each files= entry, the checksum '' when checksums= is short."""
+    fields = _meta_fields(meta_file.read_text(errors='replace'))
+    sums = [c.strip() for c in fields.get('checksums', '').split(',')]
+    out = []
+    for i, entry in enumerate(e for e in fields.get('files', '').split(',') if e.strip()):
+        parts = entry.strip().split(':')
+        out.append((parts[0], parts[1] if len(parts) > 1 else '', sums[i] if i < len(sums) else ''))
+    return out
+
+
+def _verify_published(path: Path) -> bool:
+    """After a publish: fetch each files= entry from raw GitHub at the app's HEAD SHA (exact, no branch
+    cache) and compare with the .meta's checksums (4.21.0, anti-drift A.3). A code entry that differs
+    or isn't served is a failure; a :doc only a note, since tw never checks doc checksums."""
+    meta_file = next(path.glob('*.meta'), None)
+    if not meta_file:
+        return True
+    base = _meta_fields(meta_file.read_text(errors='replace')).get('base_url', '')
+    if not base.startswith(_RAW_PREFIX) or len(base[len(_RAW_PREFIX):].split('/')) < 3:
+        warn(f"Can't check what GitHub serves: base_url isn't raw GitHub ({base or 'none'})")
+        return True
+    owner, repo = base[len(_RAW_PREFIX):].split('/')[:2]
+    head = _git(path, 'rev-parse', 'HEAD').stdout.strip()
+    import time
+    bad, notes, entries = [], [], _meta_entries(meta_file)
+    msg(f"Checking what GitHub serves at {head[:7]}...")
+    for name, ftype, want in entries:
+        url = f"{_RAW_PREFIX}{owner}/{repo}/{head}/{name}"
+        data = None
+        for attempt in range(3):
+            data = _fetch_url(url)
+            if data is not None:
+                break
+            time.sleep(_RAW_RETRY_WAIT)
+        problem = 'not served' if data is None else (
+            'differs from the checksum' if want and hashlib.sha256(data).hexdigest() != want else '')
+        if problem:
+            (notes if ftype == 'doc' else bad).append(f"{name} ({ftype}): {problem}")
+    for n in notes:
+        msg(f"  note: {n} (a doc: tw doesn't check it)")
+    for b in bad:
+        error(f"  {b}")
+    if bad:
+        error(f"GitHub doesn't serve what the registry says: tw -I {meta_file.stem} would fail")
+        return False
+    success(f"GitHub serves what the registry says ({len(entries)} file(s) at {head[:7]})")
     return True
 
 
@@ -2983,8 +3060,14 @@ def cmd_push(args, commit_msg: str = None) -> int:
     if not push_registry(project_name):
         return 1
 
+    if Path('.').resolve() != (Path.home() / 'dev' / 'awesome-taskwarrior').resolve():
+        print()
+        if not _verify_published(Path('.')):
+            return 1
+
     print()
     success("Push complete!")
+    msg("tw -I/-u fetch the branch head, which raw GitHub may serve stale for ~5 min: tw -u after that")
     print()
 
     return 0
@@ -3029,8 +3112,42 @@ def _push_dry_run(project_name: str) -> int:
         else:
             msg(f"[dry-run] {target.relative_to(registry_path)} unchanged")
     msg("[dry-run] would regenerate registry.d/index.json and push the registry if anything changed")
+    _dry_run_drift(project_name, registry_path / 'registry.d' / f"{project_name}.meta")
     print()
     return 0
+
+
+def _dry_run_drift(project_name: str, reg_meta: Path):
+    """--dry-run: the files= entries whose contents differ from the registry's checksums, by kind,
+    and the version against the registry's (4.21.0, anti-drift A.4)."""
+    meta = Path(f"{project_name}.meta")
+    if not meta.exists() or not reg_meta.exists():
+        return
+    reg_sums = {n: c for n, _, c in _meta_entries(reg_meta)}
+    code, docs = [], []
+    for name, ftype, _ in _meta_entries(meta):
+        try:
+            now = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+        except OSError:
+            continue
+        if reg_sums.get(name) != now:
+            (docs if ftype == 'doc' else code).append(name)
+    if code or docs:
+        msg("[dry-run] changed since the registry's checksums:")
+        if code:
+            msg(f"[dry-run]   code: {', '.join(code)} (tw -I fails on these until the registry has them)")
+        if docs:
+            msg(f"[dry-run]   doc:  {', '.join(docs)}")
+    else:
+        msg("[dry-run] files match the registry's checksums")
+    mine = _meta_fields(meta.read_text(errors='replace')).get('version', '?')
+    theirs = _meta_fields(reg_meta.read_text(errors='replace')).get('version', '?')
+    if mine == theirs and (code or docs):
+        msg(f"[dry-run] version {mine} unchanged: tw -I gets the new files, tw -u won't offer them")
+    elif mine == theirs:
+        msg(f"[dry-run] version {mine} unchanged")
+    else:
+        msg(f"[dry-run] version {theirs} -> {mine}: tw -u will offer it")
 
 
 # ============================================================================
@@ -4038,15 +4155,18 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
         _git(path, 'add', '-A')
         _git(path, 'reset', 'HEAD', '--', '*.orig')
 
-        r = _git(path, 'commit', '-m', message)
-        if r.returncode != 0:
-            error(f"  FAIL  [{name}]  commit: {r.stderr.strip()}")
+        # 4.21.0: hooks speak (see push_project_repo)
+        if _hook_exists('pre-commit', path):
+            msg(f"    {name}'s pre-commit hook runs now; its output follows")
+        sys.stdout.flush()
+        if subprocess.run(['git', 'commit', '-m', message], cwd=path).returncode != 0:
+            error(f"  FAIL  [{name}]  commit failed (see above)")
             results.append((name, 'FAIL', 'commit failed'))
             continue
 
-        r = _git(path, 'push')
-        if r.returncode != 0:
-            error(f"  FAIL  [{name}]  push: {r.stderr.strip()}")
+        sys.stdout.flush()
+        if subprocess.run(['git', 'push'], cwd=path).returncode != 0:
+            error(f"  FAIL  [{name}]  push failed (see above)")
             results.append((name, 'FAIL', 'push failed'))
             continue
 
@@ -4055,8 +4175,8 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
 
     # The registry follows the app (4.20.0): an app that pushed (or was clean) but whose
     # base_url branch hasn't got HEAD stays out of the registry sync, and is named.
+    paths = {a['name']: a['path'] for a in apps}
     if not dry_run:
-        paths = {a['name']: a['path'] for a in apps}
         for i, (name, status, note) in enumerate(results):
             if status in ('OK', 'SYNC'):
                 reason = _app_landed(paths[name])
@@ -4082,6 +4202,10 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
     pushed = [app for app, status, _ in results if status in ('OK', 'SYNC')]
     if pushed and not dry_run:
         _sync_fleet_registry(apps, pushed, message)
+        unserved = [n for n in pushed if not _verify_published(paths[n])]   # A.3
+        if unserved:
+            error(f"GitHub doesn't serve what the registry says for: {', '.join(unserved)}")
+            return 1
 
     return 1 if failed else 0
 
