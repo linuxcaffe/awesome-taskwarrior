@@ -204,12 +204,27 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   `notify-send`). `tw -l` marks an app not at work on this station `[~]`.
 - **`awesome.rc`** is the developer side: where each app's repo lives, and its flags
   (`envar_ready`, `tw_web`, `status`, …) for `make-awesome.py --fleet`.
-- **Checksums are checked.** `tw -I` refuses a file whose SHA-256 differs from `.meta`, so a change to any
-  listed file (README included) goes out through `make-awesome.py`: the full pipeline
-  (`make-awesome.py "message"`), `--fleet --push`, or a plain `--push`: since 4.16.2 it recomputes the
-  `.meta`'s checksums first, and pushes commits already made (before, a clean tree pushed nothing and
-  the registry named a version GitHub didn't have). `--dry-run` works on every stage and the full pipeline
-  (4.14.0): it says what would change and touches nothing.
+- **Checksums are checked, for code.** `tw -I` / `tw -u` fetch each `files=` entry from the head of the
+  branch `base_url` names and refuse a code entry (`script`, `hook`, `config`, `systemd`) whose SHA-256
+  differs from the registry's `.meta`. `:doc` entries are never checked (git may alter them); make-awesome
+  still writes their checksums. An installer may fetch more than `files=` (tw-web's clones its repo).
+- **Publish, release.** A *publish* is `make-awesome.py --push` (or the full pipeline, or `--fleet --push`):
+  the app repo and the registry go out together, the `.meta`'s checksums recomputed first (4.16.2). A
+  version bump is optional: without one, `tw -I` gets the new code and `tw -u` (which compares versions)
+  doesn't offer it. A *release* is a GitHub release plus the dev branch bump (vit 1.4.11 → 1.4.12-dev):
+  a flagship ritual, the author's call, never required. Since 4.20.0 the registry is pushed only once
+  the app has landed on its `base_url` branch (`n` at the commit prompt stops the run); since 4.21.0 a
+  repo's hooks show their output, and after the registry push make-awesome fetches every `files=` entry
+  at the pushed SHA and fails red if a code entry isn't what the registry says. `--dry-run` works on every
+  stage and the full pipeline (4.14.0) and, on `--push`, lists what changed since the registry's checksums.
+- **The pre-push guard** (`lib/fleet-pre-push`, make-awesome 4.22.0). Linked into each app repo's
+  `.git/hooks/pre-push` by `--push`, `--fleet --push` and `--fleet --hooks`. It refuses a plain push to the
+  `base_url` branch that leaves a code entry the registry lists different from the registry's checksum,
+  because every fresh `tw -I` would fail until the next publish. Publish instead, or push to another
+  branch; `git push --no-verify` overrides once. make-awesome's own push sets `MAKE_AWESOME_PUBLISH`, and
+  then the code need only match the pushed `.meta` (the registry follows). Docs, other branches, tags and
+  apps the registry doesn't know pass. A repo's own pre-push moves to `pre-push.local` and runs first.
+  Plan and history: `tw:docs/fleet-anti-drift-plan.md`.
 - **Handcrafted installers.** An installer make-awesome must never regenerate says so in its header: a
   `# HANDCRAFTED` comment line within its first 12 lines (say why on the next lines). make-awesome then
   only syncs its `VERSION=` with the `.meta`. It's found under the app's name from the `.meta`, not the
