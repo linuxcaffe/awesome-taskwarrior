@@ -2,7 +2,7 @@
 # tw-web, the web UI for Taskwarrior 2.6.2 (Flask PWA): cloned from Codeberg (else GitHub) into ~/.local/share/tw-web with its Python packages; adopts a checkout named in local.rc
 
 name=tw-web
-version=2.0.0
+version=2.1.0
 type=script
 description=A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda and Calendar, installable as a PWA, updated in place by tw -u
 repo=https://github.com/linuxcaffe/tw-web
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-web/main
 files=README.md:doc
 tags=web,ui,pwa,gui,android,termux,calendar,kanban,agenda
 
-checksums=6bb88746e69faee873957c83e7d4dfd54f402c763a6e34d0a1d625d8845c4d1a
+checksums=7a0aae5cf96d0ef2a077bc00b671d689204e624265a0c660f8c4a1564aa600d0
 
 author=linuxcaffe + Claude
 license=MIT

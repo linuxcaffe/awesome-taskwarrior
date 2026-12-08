@@ -12,7 +12,7 @@ set -euo pipefail
 # The manifest lists only the README under ~/.task: the clone is this station's, ~/.task is shared.
 # ============================================================================
 
-VERSION="2.0.0"
+VERSION="2.1.0"
 APPNAME="tw-web"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-web/main"
 # GitHub first: everything public lives there; Codeberg is the backup (djp 2026-11-05)
