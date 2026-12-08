@@ -61,6 +61,7 @@ def test_push_brings_the_meta_checksums_up_to_date_first(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(ma, 'push_project_repo', lambda m: seen.setdefault('meta', (d / 'demo.meta').read_text()) or True)
     monkeypatch.setattr(ma, 'push_registry', lambda name: True)    # never the real registry
+    monkeypatch.setattr(ma, '_app_landed', lambda path: None)      # the stub committed nothing
     assert ma.cmd_push(SimpleNamespace(dry_run=False), 'msg') == 0
     assert hashlib.sha256(b'two\n').hexdigest() in seen['meta'], 'checksums before the project commit'
 

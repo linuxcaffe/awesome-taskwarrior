@@ -17,7 +17,7 @@ Pipeline order: debug → testing → timing → stdhelp → meta → install �
 Single command: make-awesome.py "commit message"  — runs full pipeline
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.19.0
+Version: 4.20.0
 """
 
 import ast
@@ -31,7 +31,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.19.0"
+VERSION = "4.20.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2664,8 +2664,8 @@ def push_project_repo(commit_msg: str) -> bool:
             ahead = subprocess.run(['git', 'rev-list', '--count', '@{u}..HEAD'],
                                    capture_output=True, text=True)
             if ahead.returncode != 0:
-                warn("No upstream branch: nothing pushed (git push -u origin <branch> once)")
-                return True
+                error("No upstream branch: nothing pushed (git push -u origin <branch> once)")
+                return False
             if ahead.stdout.strip() in ('', '0'):
                 msg("Already pushed (will still update registry)")
                 return True
@@ -2684,8 +2684,10 @@ def push_project_repo(commit_msg: str) -> bool:
             msg("Cancelled")
             return False
         if response == 'n':
-            msg("Skipping project commit")
-            return True  # Not an error - user chose to skip
+            # 4.20.0: this used to say "Skipping project commit" and go on to push the registry,
+            # which then promised files GitHub didn't have (vit 1.4.11, 2026-12-08)
+            msg("Not committed: nothing pushed")
+            return False
 
         msg("Git add...")
         subprocess.run(['git', 'add', '.'], check=True)
@@ -2719,6 +2721,41 @@ def _git_push_project() -> bool:
         return False
     success("Project pushed")
     return True
+
+
+_RAW_PREFIX = 'https://raw.githubusercontent.com/'
+
+
+def _app_landed(path: Path):
+    """None when what tw -I fetches is the app's HEAD, else why not (4.20.0, anti-drift A.1).
+
+    "Landed": no tracked file is uncommitted, and the branch base_url names, on the repo= remote,
+    has HEAD. Without repo=/base_url (or a base_url not on raw GitHub), the upstream is the judge.
+    The registry is pushed only after this, so it never promises files GitHub doesn't have
+    (2026-12-08: vit's registry entry went out while vit.meta sat uncommitted)."""
+    dirty = _git(path, 'status', '--porcelain', '--untracked-files=no').stdout.splitlines()
+    if dirty:
+        names = ', '.join(l[3:] for l in dirty[:5]) + (' …' if len(dirty) > 5 else '')
+        return f"uncommitted: {names}"
+
+    meta_file = next(path.glob('*.meta'), None)
+    fields = _meta_fields(meta_file.read_text(errors='replace')) if meta_file else {}
+    url, base = fields.get('repo', ''), fields.get('base_url', '')
+    branch = '/'.join(base[len(_RAW_PREFIX):].split('/')[2:]) if base.startswith(_RAW_PREFIX) else ''
+    if not (url and branch):
+        up = _git(path, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}')
+        if up.returncode != 0:
+            return "no repo=/base_url in the .meta and no upstream branch"
+        url, _, branch = up.stdout.strip().partition('/')
+
+    fetched = _git(path, 'fetch', '-q', url, f'refs/heads/{branch}')
+    if fetched.returncode != 0:
+        last = (fetched.stderr.strip().splitlines() or ['?'])[-1]
+        return f"can't fetch {branch} from {url}: {last}"
+    if _git(path, 'merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD').returncode != 0:
+        head = _git(path, 'rev-parse', '--short', 'HEAD').stdout.strip()
+        return f"{branch} on {url} doesn't have HEAD ({head})"
+    return None
 
 
 def registry_index_text(registry_path: Path) -> str:
@@ -2931,6 +2968,13 @@ def cmd_push(args, commit_msg: str = None) -> int:
     # Step 1: Push the project repo
     msg("--- Project repo ---")
     if not push_project_repo(commit_msg):
+        error("Stopped: the registry is unchanged")
+        return 1
+    # The registry follows the app, never leads (4.20.0): tw -I must find these files on GitHub
+    reason = _app_landed(Path('.'))
+    if reason:
+        error(f"The app hasn't landed where tw -I fetches it: {reason}")
+        error("Stopped: the registry is unchanged")
         return 1
     print()
 
@@ -4008,6 +4052,16 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
 
         success(f"  OK    [{name}]  pushed")
         results.append((name, 'OK', ''))
+
+    # The registry follows the app (4.20.0): an app that pushed (or was clean) but whose
+    # base_url branch hasn't got HEAD stays out of the registry sync, and is named.
+    if not dry_run:
+        paths = {a['name']: a['path'] for a in apps}
+        for i, (name, status, note) in enumerate(results):
+            if status in ('OK', 'SYNC'):
+                reason = _app_landed(paths[name])
+                if reason:
+                    results[i] = (name, 'FAIL', f"not landed, left out of the registry: {reason}")
 
     # Summary
     print()
