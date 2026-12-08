@@ -9,7 +9,7 @@ set -euo pipefail
 
 VERSION="0.6.1"
 APPNAME="sanity-check"
-BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-sanity-check/master"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-sanity-check/main"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; BLUE='\033[0;34m'; NC='\033[0m'
 tw_msg()     { echo -e "${BLUE}[tw]${NC} $*"; }

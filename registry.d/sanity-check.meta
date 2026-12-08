@@ -6,7 +6,7 @@ version=0.6.1
 type=script
 description=Finds and fixes common Taskwarrior problems (overdue tasks, stale dependencies, date conflicts), a key per fix, or edit the task
 repo=https://github.com/linuxcaffe/tw-sanity-check
-base_url=https://raw.githubusercontent.com/linuxcaffe/tw-sanity-check/master
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-sanity-check/main
 files=sanity-check:script,sanity.rc:config,README.md:doc
 tags=sanity, conditions, review, fix, maintenance, dates, dependencies
 
