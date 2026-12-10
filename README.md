@@ -272,7 +272,7 @@ Run `tw -l` to see the current registry, or browse:
 - [resched](https://github.com/linuxcaffe/tw-sched-sh) v1.0.0 — Review and update stale-dated tasks
 - [sanity-check](https://github.com/linuxcaffe/tw-sanity-check) v0.6.1 — Finds and fixes common Taskwarrior problems (overdue tasks, stale dependencies, date conflicts), a key per fix, or edit the task
 - [t](https://github.com/linuxcaffe/t) v1.4.0 — A command-line time log: clock in and out, check status, and query periods in hledger timeclock files
-- [taskwarrior](https://github.com/linuxcaffe/taskwarrior-2.6) v2.6.2-2 — Installs Taskwarrior 2.6.2: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
+- [taskwarrior](https://github.com/linuxcaffe/taskwarrior-2.6) v2.6.2-3 — Installs Taskwarrior 2.6.2: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
 - [tw-tui](https://github.com/linuxcaffe/tw-tui) v25.4-tw26 — Terminal UI for Taskwarrior 2.6.x: a fork of taskwarrior-tui pinned to the last version for Taskwarrior 2
 - [tw-web](https://github.com/linuxcaffe/tw-web) v2.1.0 — A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda and Calendar, installable as a PWA, updated in place by tw -u
 - [urgency-tweaker](https://github.com/linuxcaffe/urgency-tweaker) v1.0.0 — A terminal app to understand and tune your urgency coefficients

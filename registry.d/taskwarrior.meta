@@ -1,8 +1,8 @@
 # taskwarrior.meta
-# Taskwarrior 2.6.2 on this station: the task2 deb on Termux, a build of the 2.6.2 release into ~/.local on Linux; offers to replace a 3.x (tasks saved first)
+# Taskwarrior 2.6.2 on this station: the task2 deb on Termux, a build of the 2.6.2 release into ~/.local on Linux (or of a 2.6.x dev ref with TASK_REF); offers to replace a 3.x (tasks saved first)
 
 name=taskwarrior
-version=2.6.2-2
+version=2.6.2-3
 type=script
 description=Installs Taskwarrior 2.6.2: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
 repo=https://github.com/linuxcaffe/taskwarrior-2.6
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.6/main
 files=install.sh:script:~/.task/scripts/taskwarrior-2.6,README.md:doc
 tags=taskwarrior,task,2.6.2,termux,android,install,core
 
-checksums=9ca68c327c3309d1fd635e4d13ba6a8f685e38b1d12f435fceb758cee136d2ec,6ebc6698fe4c6d215de85fd758670b5366e9a32660f5ceebfb7202379ceb5df0
+checksums=06f5abd6fcfec529abe41d4035de236e0deed23a21c855f175e55f7f42c59d9b,682abfccbb84fddc6f7aefdc4ee0dc3e0b320473f014bdbece14a0126d17ce4d
 
 author=linuxcaffe + Claude (Taskwarrior: Tomas Babej, Paul Beckingham, Federico Hernandez and contributors)
 license=MIT
