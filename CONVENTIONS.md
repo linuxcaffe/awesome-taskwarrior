@@ -143,8 +143,24 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   `recurrence_propagate.json`), or put it in the task JSON you print.
 - **Fail open.** An unexpected error in an optional feature must not stop the user's command: catch it,
   print the task JSON, exit 0.
-- **on-exit hooks run for reads too.** Keep the no-op path cheap (read stdin first; return when it's
-  empty). Clients run reads with `rc.hooks=off`, but terminal users don't.
+- **on-exit hooks run for reads too,** with empty stdin. Clients run reads with `rc.hooks=off`, but
+  terminal users don't. Know which kind of on-exit hook yours is:
+  - **Acts on the tasks this command changed:** read stdin before anything heavy and exit 0 when it's
+    empty.
+  - **Reconciles state:** keep running on empty stdin. Data changes when stdin can't show it: any
+    command, a read included, deletes tasks whose `until` has passed (silently, with no hook call),
+    sync brings in other stations' changes, and on-modify may have left a spool. recurrence's
+    on-exit is this kind: an early return on empty stdin fails three of its tests (2026-12-18). Say
+    so in a comment by the stdin read, so nobody "optimises" it away.
+- **Each hook is a process, and imports are most of its cost.** Measured on yoga (2026-12-18, a
+  `task count` with 9 hook processes): 0.02 s with hooks off, 0.38 s on. Each Python hook took
+  30–40 ms; 21–40 ms of that was imports, and the hooks did almost no work. Python itself starts in
+  ~10 ms. The usual imports: `pathlib` 10–17 ms (use `os.path`; `os` is already loaded), `subprocess`
+  4–6, `json` 2. So: import inside the function or branch that needs it, after any early return, and
+  load a big shared module on first use (recurrence-overhaul `fd43756`: on-exit 59 → 40 ms per read).
+  `lib/tw_hook_lib.py` imports `pathlib` and `subprocess` at the top, so inlining it pays for both.
+  One dispatcher process for all hooks (twpm, taskpirate) was considered and not adopted:
+  `tw:docs/tw-super-hooks-plan.md`.
 - **Paths from the environment.** `TW_TASK_DIR` (default `~/.task`) and `TASKRC` (default `~/.taskrc`),
   never a hard-coded `~/.task`. That's what `envar_ready = yes` in `awesome.rc` records.
 - **Debug and timing.** `TW_DEBUG=<level>` (set by `tw --debug=N`) and `TW_TIMING=1` (set by
@@ -276,3 +292,5 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - §9 test layout.
 - deps-mgmt 0.3.0, annn 0.7.1, hledger-add 0.1.3, subtask 1.2.5: through make-awesome, then `tw -u` (the installed copies predate them).
 - deps-mgmt: its cascade writes from inside on-modify are lost (review: `tw:docs/deps-mgmt-review.md`).
+- §5 on-exit on reads: annn, gittw, nbnotes, need-priority, subtask and tod not yet sorted into "acts on
+  changes" (early return) or "reconciles" (keeps running), nor checked for top-level imports.
