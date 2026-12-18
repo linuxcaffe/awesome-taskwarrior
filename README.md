@@ -119,6 +119,7 @@ tw -l                       # List available extensions
 tw -I recurrence-overhaul   # Install an extension
 tw -u recurrence-overhaul   # Update (safe: preflight staging)
 tw -r recurrence-overhaul   # Remove an extension
+tw -R recurrence-overhaul   # Open recurrence-overhaul_README.md
 tw -i recurrence-overhaul   # Show extension info
 tw --verify recurrence-overhaul  # Verify checksums
 ```
