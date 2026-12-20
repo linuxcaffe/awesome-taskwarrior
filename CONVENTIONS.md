@@ -270,8 +270,9 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 ## 9. Tests
 
 - Tests never touch `~/.task`: point `TASKRC` and `TASKDATA` (and `TW_TASK_DIR`) at a temp folder.
-- **Layout: not settled.** `make-awesome.py --testing` runs `test/test-*.py` (scripts); gittw, tw-taskutil
-  and tw-web use pytest (`tests/test_*.py`).
+- **Layout:** `make-awesome.py --testing` (and the pipeline) looks in `test/` and `tests/` alike: pytest runs
+  `test_*.py`, and each `test-*.py` / `test-*.sh` is run as a script (4.23.0). Most of the fleet uses pytest
+  in `tests/`. A failure in the pipeline is reported but doesn't stop the push.
 
 ## 10. Who does what (2026-10-15)
 

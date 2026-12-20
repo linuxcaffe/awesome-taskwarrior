@@ -4,7 +4,7 @@ make-awesome.py - Complete development-to-deployment pipeline for awesome-taskwa
 
 This tool provides a full workflow from development through deployment:
 - --debug:    Enhance with debug infrastructure (tw --debug=2 compatible)
-- --testing:  Run test suite [STUB]
+- --testing:  Run the tests in test/ and tests/ (scripts test-*.py|sh, pytest test_*.py)
 - --timing:   Inject TW_TIMING timing block (tw --timing compatible)
 - --stdhelp:  Standardise help output [STUB]
 - --meta:     Generate .meta registry entry only
@@ -17,7 +17,7 @@ Pipeline order: debug → testing → timing → stdhelp → meta → install �
 Single command: make-awesome.py "commit message"  — runs full pipeline
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.22.0
+Version: 4.23.0
 """
 
 import ast
@@ -27,11 +27,12 @@ import re
 import argparse
 import subprocess
 import hashlib
+import importlib.util
 from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.22.0"
+VERSION = "4.23.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2444,10 +2445,30 @@ def cmd_install(args, info=None) -> int:
 
 
 # ============================================================================
-# TESTING (Stub)
+# TESTING
 # ============================================================================
 
+TEST_DIRS = ('test', 'tests')
+
+
+def _run_pytest(project_dir: Path, dirs: list):
+    """Run the pytest suites in dirs, their output shown as it comes (a suite can take minutes).
+    True passed, False failed, None not run (no pytest, or nothing collected)."""
+    if importlib.util.find_spec('pytest') is None:
+        warn(f"pytest isn't installed for {sys.executable}: the tests in {', '.join(dirs)} were NOT run")
+        return None
+    sys.stdout.flush()
+    rc = subprocess.run([sys.executable, '-m', 'pytest', '-q'] + dirs, cwd=project_dir,
+                        stdin=subprocess.DEVNULL).returncode
+    if rc == 5:                                       # pytest's code for "no tests collected"
+        warn(f"pytest found no tests to run in {', '.join(dirs)}")
+        return None
+    return rc == 0
+
+
 def cmd_testing(args) -> int:
+    """test/ and tests/ alike: each test-*.py / test-*.sh is run as a script, and pytest runs the
+    folders that hold test_*.py (4.23.0; before, only the scripts in test/ ran)."""
     msg("=" * 70)
     msg(f"make-awesome.py v{VERSION} --testing")
     msg("=" * 70)
@@ -2456,17 +2477,16 @@ def cmd_testing(args) -> int:
     import subprocess as _sp
 
     project_dir = Path.cwd()
-    test_dir    = project_dir / 'test'
     report      = StageReport('Testing')
 
     # ── Discover test files ──────────────────────────────────────────────────
-    test_files = []
-    if test_dir.exists():
-        test_files  = sorted(test_dir.glob('test-*.py'))
-        test_files += sorted(test_dir.glob('test-*.sh'))
+    dirs        = [d for d in TEST_DIRS if (project_dir / d).is_dir()]
+    test_files  = [f for d in dirs for ext in ('py', 'sh')
+                   for f in sorted((project_dir / d).glob(f'test-*.{ext}'))]
+    pytest_dirs = [d for d in dirs if any((project_dir / d).rglob('test_*.py'))]
 
-    if not test_files:
-        warn("No test files found in test/")
+    if not test_files and not pytest_dirs:
+        warn("No test files found in test/ or tests/")
         warn("To scaffold one:")
         warn(f"  cp ~/.task/awesome-taskwarrior/templates/test-python-template.py "
              f"test/test-{project_dir.name}.py")
@@ -2475,15 +2495,18 @@ def cmd_testing(args) -> int:
         print()
         return 0  # Warn but don't gate: apps without tests still flow through
 
-    msg(f"Found {len(test_files)} test file(s) in test/:")
-    for f in test_files:
-        msg(f"  {f.name}")
+    if test_files:
+        msg(f"Found {len(test_files)} test script(s):")
+        for f in test_files:
+            msg(f"  {f.relative_to(project_dir)}")
+    if pytest_dirs:
+        msg(f"Found pytest tests in {', '.join(d + '/' for d in pytest_dirs)}")
     print()
 
     # ── Run each test file ───────────────────────────────────────────────────
     passed, failed = [], []
 
-    for tf in sorted(test_files):
+    for tf in test_files:
         msg(f"▶ {tf.name}")
         cmd = [sys.executable, str(tf)] if tf.suffix == '.py' else ['bash', str(tf)]
         result = _sp.run(cmd, capture_output=True, text=True, cwd=project_dir)
@@ -2509,15 +2532,35 @@ def cmd_testing(args) -> int:
 
         print()
 
+    if pytest_dirs:
+        name = 'pytest ' + ' '.join(d + '/' for d in pytest_dirs)
+        msg(f"▶ {name}")
+        ok = _run_pytest(project_dir, pytest_dirs)
+        if ok:
+            success(f"  PASS: {name}")
+            passed.append(name)
+            report.add_changed(name, "all tests passed")
+        elif ok is False:
+            error(f"  FAIL: {name}")
+            failed.append(name)
+            report.add_failed(name, "see its output above")
+        else:
+            report.add_skipped(name, "not run")
+        print()
+
     # ── Summary ──────────────────────────────────────────────────────────────
+    total = len(passed) + len(failed)
     if failed:
-        error(f"Testing: {len(failed)}/{len(test_files)} FAILED  "
+        error(f"Testing: {len(failed)}/{total} FAILED  "
               f"({', '.join(failed)})")
         report.print_summary()
         print()
         return 1
 
-    success(f"Testing: {len(passed)}/{len(test_files)} passed")
+    if not passed:
+        warn("Testing: nothing was run")
+    else:
+        success(f"Testing: {len(passed)}/{total} passed")
     print()
     return 0
 
