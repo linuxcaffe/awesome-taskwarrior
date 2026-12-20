@@ -18,7 +18,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.24.0
+Version: 4.24.1
 """
 
 import ast
@@ -33,7 +33,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.24.0"
+VERSION = "4.24.1"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2452,6 +2452,18 @@ def cmd_install(args, info=None) -> int:
 TEST_DIRS = ('test', 'tests')
 
 
+def _count_pytest(project_dir: Path, dirs: list) -> str:
+    """How many tests pytest will run in dirs, as '147 ' (it lists them without running any, under a
+    second); '' if it can't say, and the run itself then shows why."""
+    try:
+        out = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q'] + dirs, cwd=project_dir,
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    m = re.search(r'^(\d+)(?:/\d+)? tests? collected', out, re.M)
+    return f'{m.group(1)} ' if m else ''
+
+
 def _run_pytest(project_dir: Path, dirs: list):
     """Run the pytest suites in dirs, their output shown as it comes (a suite can take minutes).
     True passed, False failed, None not run (no pytest, or nothing collected)."""
@@ -2501,7 +2513,8 @@ def cmd_testing(args) -> int:
         for f in test_files:
             msg(f"  {f.relative_to(project_dir)}")
     if pytest_dirs:
-        msg(f"Found pytest tests in {', '.join(d + '/' for d in pytest_dirs)}")
+        n = _count_pytest(project_dir, pytest_dirs)
+        msg(f"Found {n}pytest test{'' if n == '1 ' else 's'} in {', '.join(d + '/' for d in pytest_dirs)}")
     print()
 
     # ── Run each test file ───────────────────────────────────────────────────

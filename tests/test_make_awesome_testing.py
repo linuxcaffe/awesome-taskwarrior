@@ -107,3 +107,13 @@ def test_passing_tests_or_none_at_all_go_on_to_the_push(pipeline, text):
 def test_skip_tests_goes_on_and_says_so(pipeline):
     rc, ran, out = pipeline(BAD, skip_tests=True)
     assert rc == 0 and ran[-1] == 'push' and 'SKIPPED (--skip-tests)' in out
+
+
+# ── how many (4.24.1, djp) ────────────────────────────────────────────────────
+
+@pytest.mark.parametrize('text, said', [
+    (GOOD, 'Found 1 pytest test in tests/'),
+    ('import pytest\n@pytest.mark.parametrize("n", range(147))\ndef test_a(n):\n    pass\n', 'Found 147 pytest tests in tests/'),
+    ('import nosuchmodule\n', 'Found pytest tests in tests/')])
+def test_it_says_how_many_tests_it_found(testing, text, said):
+    assert said in testing(**{'tests/test_x.py': text})[1]
