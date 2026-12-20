@@ -159,6 +159,31 @@ def test_stale_marker_while_paused_only_clears_the_marker(env):
     assert env.rc.read_text() == before and not tw.CMX_STALE_MARKER.exists()
 
 
+@pytest.mark.parametrize('context', ['', 'context=old\n'])
+def test_stale_marker_refreshes_the_stored_filter_of_an_inactive_set(env, context):
+    """`task context none` (or another station's, synced) leaves context.cmx.read behind, and tw-web offers it as
+    the context "cmx": it kept the night filter from 2026-11-25 to 12-09 on s5. Refreshed, not activated."""
+    tw.Cmx().activate(['work', 'home'], silent=True)
+    env.rc.write_text(env.rc.read_text().replace('context=cmx:work,home\n', context)
+                      .replace('context.work.read=+work', 'context.work.read=+job'))
+    tw.CMX_STALE_MARKER.touch()
+    tw.Cmx().rebuild_if_stale()
+    keys = env.keys()
+    assert keys['context.cmx.read'] == keys['context.cmx:work,home.read'] == '( +job ) and ( project:home )'
+    assert keys.get('context') == (context and 'old' or None), 'still not the active context'
+    assert keys['cmx.contexts'] == 'work,home' and not tw.CMX_STALE_MARKER.exists()
+
+
+def test_an_inactive_set_with_a_missing_context_is_left_alone_quietly(env, capsys):
+    tw.Cmx().activate(['work', 'home'], silent=True)
+    env.rc.write_text(env.rc.read_text().replace('context=cmx:work,home\n', '')
+                      .replace('context.home.read=project:home\n', ''))
+    before = env.rc.read_text()
+    tw.CMX_STALE_MARKER.touch()
+    tw.Cmx().rebuild_if_stale()
+    assert env.rc.read_text() == before and not tw.CMX_STALE_MARKER.exists() and not capsys.readouterr().err
+
+
 def test_main_routes_at_forms(env, monkeypatch):
     monkeypatch.setattr(tw.sys, 'argv', ['tw', '@+', 'work'])
     assert tw.main() == 0

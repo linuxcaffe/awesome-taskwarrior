@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.21.1
+Version: 2.22.2
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,12 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.22.2:
+- Fixed: with no context active (or another one), a stale marker was dropped without rebuilding the
+  cmx set's stored filter, which tw-web still offers as the context "cmx": on s5 it hid +day by
+  day from 2026-11-25 to 12-09. It's refreshed now, without activating the set
+- Tests: tests/test_tw_cmx_classify.py
 
 Updates in v2.22.1:
 - Fixed: a cmx rebuild (stale marker) whose set names an undefined context (s5's empty tod.rc,
@@ -302,7 +308,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.22.1"
+VERSION = "2.22.2"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -3093,21 +3099,38 @@ class Cmx:
             return 0
         return run_task(['context']).returncode
 
+    def refresh(self):
+        """Rewrite the stored filters of the saved set from the current definitions; the active context stays."""
+        updates = {}
+        for kind in ('read', 'write'):
+            for key in (f'context.cmx.{kind}', f"context.cmx:{','.join(self.saved)}.{kind}"):
+                if self.rc.get(key):
+                    updates[key] = self.combined(self.saved, kind)
+        self.rc.set_keys(updates)
+
     def rebuild_if_stale(self):
-        """Rebuild the active set's filters when CMX_STALE_MARKER exists, then remove the marker.
+        """Rebuild the saved set's filters when CMX_STALE_MARKER exists, then remove the marker.
         Called at every start: without the marker it is one Path.exists(). Producer convention:
         an app that changes a context definition touches ~/.task/config/.cmx_stale."""
         if not CMX_STALE_MARKER.exists():
             return
-        if self.active and self.saved:      # paused or off: @@ rebuilds when it comes back
+        # Not active, its filter can still be in use: tw-web offers "cmx" from the stored copy.
+        # Paused with @0 there is no copy, and @@ rebuilds it.
+        if self.saved and (self.active or self.rc.get('context.cmx.read')):
             missing = [n for n in self.saved if not self.defined(n)]
+            if missing and not self.active:
+                CMX_STALE_MARKER.unlink(missing_ok=True)
+                return
             if missing:                     # keep the marker: say so on every start until it's fixed
                 print(f"[tw] cmx: can't rebuild {','.join(self.saved)}: context "
                       f"{', '.join(repr(n) for n in missing)} isn't defined (filter left as it was)",
                       file=sys.stderr)
                 return
             try:
-                self.activate(self.saved, silent=True)
+                if self.active:
+                    self.activate(self.saved, silent=True)
+                else:
+                    self.refresh()
             except Exception:
                 return                      # never break normal tw operation over a rebuild
             debug(f"cmx rebuilt from stale marker: {self.saved}", 1)
