@@ -68,3 +68,42 @@ def test_without_pytest_it_says_the_tests_were_not_run(testing, monkeypatch):
     monkeypatch.setattr(ma.importlib.util, 'find_spec', lambda name: None)
     rc, out = testing(**{'tests/test_x.py': BAD})
     assert rc == 0 and 'NOT run' in out and 'nothing was run' in out
+
+
+# ── the full pipeline (4.24.0): a failing test stops the release ──────────────
+
+@pytest.fixture
+def pipeline(tmp_path, monkeypatch, capfd):
+    """cmd_pipeline with every stage but Testing replaced by a recorder."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ma, 'IS_FLEET_MODE', False)
+    ran = []
+    for stage in ('gitignore', 'debug', 'timing', 'envar', 'stdhelp', 'install', 'push'):
+        monkeypatch.setattr(ma, f'cmd_{stage}', lambda *a, _s=stage, **k: ran.append(_s) or 0)
+    monkeypatch.setattr(ma, 'cmd_meta', lambda *a, **k: ran.append('meta') or (0, None))
+
+    def run(text, skip_tests=False):
+        if text:
+            (tmp_path / 'tests').mkdir()
+            (tmp_path / 'tests' / 'test_x.py').write_text(text)
+        rc = ma.cmd_pipeline('msg', SimpleNamespace(dry_run=False, force=False, skip_tests=skip_tests))
+        out, err = capfd.readouterr()
+        return rc, ran, out + err
+    return run
+
+
+def test_a_failing_test_stops_the_release(pipeline):
+    rc, ran, out = pipeline(BAD)
+    assert rc == 1 and ran == ['gitignore', 'debug'], 'nothing after Testing ran'
+    assert 'Stopped: nothing was committed' in out and 'PIPELINE COMPLETE' not in out
+
+
+@pytest.mark.parametrize('text', [GOOD, None])
+def test_passing_tests_or_none_at_all_go_on_to_the_push(pipeline, text):
+    rc, ran, out = pipeline(text)
+    assert rc == 0 and ran[-1] == 'push' and 'PIPELINE COMPLETE' in out
+
+
+def test_skip_tests_goes_on_and_says_so(pipeline):
+    rc, ran, out = pipeline(BAD, skip_tests=True)
+    assert rc == 0 and ran[-1] == 'push' and 'SKIPPED (--skip-tests)' in out

@@ -15,9 +15,10 @@ This tool provides a full workflow from development through deployment:
 Pipeline order: debug → testing → timing → stdhelp → meta → install → push
 
 Single command: make-awesome.py "commit message"  — runs full pipeline
+                (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.23.0
+Version: 4.24.0
 """
 
 import ast
@@ -32,7 +33,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.23.0"
+VERSION = "4.24.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -3452,7 +3453,7 @@ def cmd_pipeline(commit_msg: str, args=None) -> int:
     stages = [
         ('Gitignore', False),  # non-gated: copies template or flags gaps
         ('Debug',    True),
-        ('Testing',  False),
+        ('Testing',  True),    # a failing test stops the release (4.24.0); no tests only warns
         ('Timing',   True),
         ('Envar',    False),   # non-gated: isolation patches, won't block pipeline
         ('Stdhelp',  False),
@@ -3477,7 +3478,11 @@ def cmd_pipeline(commit_msg: str, args=None) -> int:
         elif name == 'Debug':
             rc = cmd_debug(args)
         elif name == 'Testing':
-            rc = cmd_testing(args)
+            if getattr(args, 'skip_tests', False):
+                warn("Testing: SKIPPED (--skip-tests), nothing was tested")
+                rc = 0
+            else:
+                rc = cmd_testing(args)
         elif name == 'Timing':
             rc = cmd_timing(args)
         elif name == 'Envar':
@@ -3493,6 +3498,9 @@ def cmd_pipeline(commit_msg: str, args=None) -> int:
 
         if rc != 0 and gated:
             error(f"{name} stage failed")
+            if name == 'Testing':
+                error("Stopped: nothing was committed, pushed or published. Fix the tests and run it again "
+                      "(or --skip-tests to go on without them)")
             return 1
         print()
 
@@ -4751,6 +4759,8 @@ def main():
                        help='Interactive fleet push: prompt for version/tags per app before committing [fleet-mode only]')
     parser.add_argument('--force', action='store_true',
                        help='Force re-enhancement of already enhanced files')
+    parser.add_argument('--skip-tests', action='store_true',
+                       help="Full pipeline: don't run the tests (a failing one stops the release)")
     parser.add_argument('--dry-run', action='store_true',
                        help='Show what would happen without modifying files')
     parser.add_argument('--fleet', action='store_true',

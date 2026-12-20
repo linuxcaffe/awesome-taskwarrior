@@ -272,7 +272,8 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - Tests never touch `~/.task`: point `TASKRC` and `TASKDATA` (and `TW_TASK_DIR`) at a temp folder.
 - **Layout:** `make-awesome.py --testing` (and the pipeline) looks in `test/` and `tests/` alike: pytest runs
   `test_*.py`, and each `test-*.py` / `test-*.sh` is run as a script (4.23.0). Most of the fleet uses pytest
-  in `tests/`. A failure in the pipeline is reported but doesn't stop the push.
+  in `tests/`. In the full pipeline a failing test stops the
+  release before anything is committed (4.24.0; `--skip-tests` goes on without them); no tests only warns.
 
 ## 10. Who does what (2026-10-15)
 
