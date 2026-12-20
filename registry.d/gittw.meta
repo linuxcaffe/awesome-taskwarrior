@@ -2,15 +2,16 @@
 # Shares ~/.task between stations through git, merging by task UUID, with a hook that commits after every change
 
 name=gittw
-version=0.7.0
+version=0.8.0
 type=hook
 description=Shares ~/.task between stations through git, merging by task UUID, with a hook that commits after every change
 repo=https://github.com/linuxcaffe/gittw
 base_url=https://raw.githubusercontent.com/linuxcaffe/gittw/main
-files=gittw.py:script:~/.task/scripts/gittw,on-exit_gittw.py:hook,gittw.rc:config,README.md:doc
+files=gittw.py:script:~/.task/scripts/gittw,on-exit_gittw.py:hook,on-add_zz-gittw.py:hook,gittw.rc:config,share.rc:config,README.md:doc
+included=share.rc
 tags=git,sync,backup,history,undo,hook,data-safety
 
-checksums=b062c0c4ab66ffb09b3f5c53a0d782f386d18d5ba2eb6cadc985abfd6529bd14,d05cedaa3fb99cccb8bd612d09f84c932b989eb39c2090ac7279b0476bf24292,4d6b02388de15a5715be15f3f7e184f8536f5911be4454b71b9755d751c4cc64,9ffe89e0074d1f93702537b8b21abf0b7881142ede0cceff493a27f6dffbd594
+checksums=42686caa2554a833e1a9ccf833201083847e9c1e128608df171ea6fea0e5ccfb,d05cedaa3fb99cccb8bd612d09f84c932b989eb39c2090ac7279b0476bf24292,459ebe3254ea3c4f59acf87865dd881793fc6f44ea79ab80257d6bbd7dd82cc4,5d6728a2e65009cbfcaa9d0c462b29dfde65d1b37978ad54c7fb9628223bde69,374deef3054c7daddad985863e821121ce40bf199c4e01653b734b6930df1d14,d5de40ad4298a756538b8910ebf7b8c4495af0607488df10ae710148e2bda81f
 
 author=linuxcaffe + Claude
 license=MIT
