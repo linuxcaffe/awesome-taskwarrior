@@ -310,6 +310,15 @@ status      = release
 envar_ready = yes
 tw_web      = yes
 
+[clog]
+path        = ~/dev/clog
+type        = wrapper
+timing      = no
+debug       = no
+status      = testing
+envar_ready = yes
+tw_web      = yes      # an output filter, never prompts; tw-web doesn't use tw's filters
+
 [events]
 path        = ~/dev/tw-events
 type        = wrapper
