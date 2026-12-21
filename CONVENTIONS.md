@@ -253,6 +253,13 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - **Wrapper keywords** (`wrapper.N.keyword` in `.meta`, `.tw_wrappers`) dispatch only before task's command
   word and `--`, never after a tw flag (tw 2.11.0), so `tw add sync …` adds a task and a keyword may
   equal its app's name (`events`).
+- **Filter wrappers** (`wrapper.N.type=filter`, tw 2.23.0; clog is the one there is): tw pipes a report, never
+  another command, through each on stdin/stdout, in `.tw_wrappers` order. They run on a terminal, or when the
+  caller asks for colour (`rc._forcecolor=on`, as vit does); `tw next | grep` gets task's plain output. The
+  report arrives coloured as task writes it. `TW_REPORT` is its name, `TW_TASK_ARGS` the arguments (JSON).
+  A filter must always let the report through, whatever is wrong with its own settings, and must keep column
+  widths and rows' IDs: vit reads tasks from them. `.tw_wrappers` is shared between stations, so what a
+  filter needs may be missing on one: pass through (`exec cat`).
 - **Install folders:** hooks `~/.task/hooks/`, commands `~/.task/scripts/` (on `PATH`), settings
   `~/.task/config/`, docs `~/.task/docs/<app>_README.md`, man pages `~/.task/docs/man/man<N>/`.
 - **Man pages** (tw 2.20.0, make-awesome 4.17.0): a `:doc` file named `<name>.<1-9>` (`vit.1`, `vitrc.5`)
