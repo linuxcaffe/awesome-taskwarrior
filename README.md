@@ -263,7 +263,7 @@ Run `tw -l` to see the current registry, or browse:
 - [deps-mgmt](https://github.com/linuxcaffe/tw-deps-mgmt-hook) v0.3.0 — Manages finishing and deleting tasks that have dependencies, and shows dependency trees
 - [events](https://github.com/linuxcaffe/tw-events) v0.4.0 — Puts the calendar's non-task entries into Taskwarrior as holidays: public holidays, moon phases, seasons, clock changes and your own events
 - [mobilize](https://github.com/linuxcaffe/tw-mobilize) v0.10.4 — Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes
-- [theme-select](https://github.com/linuxcaffe/tw-theme-select) v0.6.3 — ncurses TUI for previewing and selecting Taskwarrior color themes, with per-report theme switching
+- [theme-select](https://github.com/linuxcaffe/tw-theme-select) v0.7.0 — ncurses TUI for previewing and selecting Taskwarrior color themes, with per-report theme switching
 
 ### Scripts
 
