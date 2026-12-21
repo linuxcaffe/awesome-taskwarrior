@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# HANDCRAFTED
+# make-awesome.py must not regenerate this: it builds a binary per station and never
+# overwrites clog.rc or clog.rules.
+set -euo pipefail
+
+VERSION="1.5.0"
+APPNAME="clog"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/clog/main"
+
+tw_msg() { echo "[tw] $*"; }
+tw_success() { echo "[tw] [OK] $*"; }
+tw_error() { echo "[tw] [FAIL] $*" >&2; }
+
+TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
+SCRIPTS_DIR="${TASK_DIR}/scripts"
+CONFIG_DIR="${TASK_DIR}/config"
+DOCS_DIR="${TASK_DIR}/docs"
+MANIFEST_FILE="${CONFIG_DIR}/.tw_manifest"
+WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
+
+SCRIPTS=(tw-clog clog-build)
+CONFIGS=(clog.rc clog.rules)
+
+fetch() { curl -fsSL "$BASE_URL/$1" -o "$2" || { tw_error "Failed to download $1"; return 1; }; }
+
+# Drop the lines of FILE that start with PREFIX
+drop() {
+    [[ -f $1 ]] || return 0
+    grep -v "^$2|" "$1" > "$1.tmp" || true
+    mv "$1.tmp" "$1"
+}
+
+install() {
+    tw_msg "Installing ${APPNAME} v${VERSION}..."
+    mkdir -p "$SCRIPTS_DIR" "$CONFIG_DIR" "$DOCS_DIR"
+    local f ts
+    for f in "${SCRIPTS[@]}"; do
+        fetch "$f" "$SCRIPTS_DIR/$f"
+        chmod +x "$SCRIPTS_DIR/$f"
+    done
+    for f in "${CONFIGS[@]}"; do
+        if [[ -f $CONFIG_DIR/$f ]]; then tw_msg "Kept your $f"; else fetch "$f" "$CONFIG_DIR/$f"; fi
+    done
+    fetch README.md "$DOCS_DIR/clog_README.md" || true
+
+    drop "$MANIFEST_FILE" "$APPNAME"
+    ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    for f in "${SCRIPTS[@]/#/$SCRIPTS_DIR/}" "${CONFIGS[@]/#/$CONFIG_DIR/}" "$DOCS_DIR/clog_README.md"; do
+        [[ -f $f ]] && echo "$APPNAME|$VERSION|$f||$ts" >> "$MANIFEST_FILE"
+    done
+    if ! grep -q "^clog|" "$WRAPPERS_FILE" 2>/dev/null; then
+        echo "clog|tw-clog|clog's color rules on reports (clog.rules, clog.rc)|filter" >> "$WRAPPERS_FILE"
+        tw_msg "Registered wrapper: clog -> tw-clog (filter)"
+    fi
+
+    tw_success "Installed ${APPNAME} v${VERSION}"
+    # The filter passes reports through until clog is there, so a failed build breaks nothing
+    "$SCRIPTS_DIR/clog-build" || tw_msg "clog itself isn't built yet: run clog-build when that's sorted out"
+    tw_msg "Rules: $CONFIG_DIR/clog.rules (the examples are commented out). Another station: run clog-build there"
+}
+
+remove() {
+    tw_msg "Removing ${APPNAME}..."
+    # First the wrapper, so that no report looks for a filter that's gone
+    drop "$WRAPPERS_FILE" clog
+    local f
+    for f in "${SCRIPTS[@]}"; do rm -f "$SCRIPTS_DIR/$f"; done
+    rm -f "$DOCS_DIR/clog_README.md"
+    drop "$MANIFEST_FILE" "$APPNAME"
+    tw_success "Removed ${APPNAME}"
+    tw_msg "Your clog.rc and clog.rules stay in $CONFIG_DIR, and clog itself in ~/.local/bin"
+}
+
+case "${1:-install}" in
+    install)          install ;;
+    remove|uninstall) remove ;;
+    *) echo "Usage: $0 {install|remove}"; exit 1 ;;
+esac
