@@ -18,7 +18,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.24.1
+Version: 4.24.2
 """
 
 import ast
@@ -33,7 +33,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.24.1"
+VERSION = "4.24.2"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -1346,6 +1346,21 @@ class ProjectInfo:
         self.included = []
 
 
+def _detect_github_repo() -> str:
+    """user/repo on GitHub, or ''. origin first, then the .meta's repo=, then any other remote or
+    push URL: origin may fetch from a mirror (tw-web's is on Codeberg)."""
+    def git(*args):
+        return subprocess.run(['git', *args], capture_output=True, text=True).stdout
+
+    urls = [git('remote', 'get-url', 'origin').strip(), _get_meta_field('repo')]
+    urls += [line.split()[1] for line in git('remote', '-v').splitlines() if len(line.split()) > 1]
+    for url in urls:
+        match = re.search(r'github\.com[:/](.+?)(\.git)?/?$', url)
+        if match:
+            return match.group(1)
+    return ''
+
+
 def detect_project_info() -> ProjectInfo:
     info = ProjectInfo()
     # An existing .meta names the app and its version; the folder's name often differs
@@ -1363,16 +1378,9 @@ def detect_project_info() -> ProjectInfo:
     msg(f"Version: {info.version}")
     
     # Detect GitHub repo
-    try:
-        result = subprocess.run(['git', 'remote', 'get-url', 'origin'],
-                              capture_output=True, text=True, check=True)
-        url = result.stdout.strip()
-        match = re.search(r'github\.com[:/](.+?)(\.git)?$', url)
-        if match:
-            info.repo = match.group(1)
-            msg(f"GitHub: {info.repo}")
-    except:
-        pass
+    info.repo = _detect_github_repo()
+    if info.repo:
+        msg(f"GitHub: {info.repo}")
     
     # Detect default branch
     try:
