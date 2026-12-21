@@ -17,7 +17,7 @@ set -euo pipefail
 # it downloads them from BASE_URL.
 # ============================================================================
 
-VERSION="1.4.11"
+VERSION="1.4.12"
 APPNAME="vit"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/vit/1.3"
 
@@ -90,7 +90,12 @@ install() {
     done
     if (( ${#missing[@]} )); then
         tw_msg "NOTE: vit needs these Perl modules: ${missing[*]}"
-        tw_msg "      Debian/Ubuntu: sudo apt install libcurses-perl libtry-tiny-perl libtext-charwidth-perl"
+        if [[ ${PREFIX:-} == /data/data/com.termux* ]]; then
+            tw_msg "      Termux: pkg install perl make clang curl ncurses, then (several minutes)"
+            tw_msg "      curl -fsSL ${BASE_URL}/termux-modules.sh | bash"
+        else
+            tw_msg "      Debian/Ubuntu: sudo apt install libcurses-perl libtry-tiny-perl libtext-charwidth-perl"
+        fi
     fi
 
     # An older vit that PATH finds first would hide this one
