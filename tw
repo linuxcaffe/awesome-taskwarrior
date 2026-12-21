@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.22.2
+Version: 2.23.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,16 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.23.0:
+- Changed: filter wrappers (type filter; clog is the first since nicedates retired) see a report as
+  task writes it: no forced rc.dateformat, rc.verbose or colour. task's stdin stays tw's, output is
+  passed on as it comes, and on a terminal its width is the terminal's
+- Changed: filters run only on a terminal, or when the caller asks for colour (rc._forcecolor=on:
+  vit), so `tw next | grep` and scripts get task's plain output
+- Changed: filters get TW_REPORT and TW_TASK_ARGS; NICEDATES_REPORT is gone
+- Fixed: a filter that isn't installed stopped every report; it's skipped, with a note on stderr
+- Tests: tests/test_tw_filters.py
 
 Updates in v2.22.2:
 - Fixed: with no context active (or another one), a stale marker was dropped without rebuilding the
@@ -308,7 +318,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.22.2"
+VERSION = "2.23.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -725,6 +735,43 @@ def _is_task_command(arg, minimum=2):
     return any(c.startswith(arg) for c in TASK_COMMANDS)
 
 
+def _same_file(fd1, fd2):
+    """Both descriptors write to the same place (one terminal, or 2>&1)."""
+    try:
+        return os.path.sameopenfile(fd1, fd2)
+    except OSError:
+        return False
+
+
+def _like_terminal(fd, terminal):
+    """Give the PTY fd the size of terminal, and have it pass newlines on as they are (no CR added)."""
+    import fcntl
+    import termios
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, fcntl.ioctl(terminal, termios.TIOCGWINSZ, b'\0' * 8))
+        attrs = termios.tcgetattr(fd)
+        attrs[1] &= ~termios.OPOST
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    except (OSError, termios.error) as e:
+        debug(f"filters: terminal settings: {e}", 1)
+
+
+def _filters_wanted(args):
+    """Filter wrappers are for a report someone looks at: on a terminal, or for a client that asks
+    task for colour through a pipe (vit: rc._forcecolor=on). Anything else (tw next | grep, a
+    script) gets task's output untouched."""
+    if sys.stdout.isatty():
+        return True
+    forced = ''
+    for arg in args:
+        if arg == '--':
+            break
+        m = re.match(r'rc\._forcecolor[=:](.*)', arg)
+        if m:
+            forced = m.group(1)
+    return forced.lower() in ('on', '1', 'yes', 'y', 'true')
+
+
 class WrapperManager:
     """Manages wrapper dispatch for tw.
 
@@ -736,8 +783,10 @@ class WrapperManager:
         tw 42 ann.1  → detects 'ann', runs: annn 42.1
 
     type=filter  — output filter applied to any report command.
-        Example: nicedates|nicedates|Nice date formatting|filter
-        tw next  → runs: task next | nicedates
+        Example: clog|tw-clog|Colour rules over task's own|filter
+        tw next  → runs: task next | tw-clog
+        Only on a terminal, or when the caller asks for colour (rc._forcecolor=on, as vit does).
+        Scripts receive TW_REPORT and TW_TASK_ARGS (JSON) env vars.
         Multiple filter wrappers are chained in registration order.
 
     type=pre-exec  — runs before task (and again after, for cleanup).
@@ -1007,131 +1056,103 @@ class WrapperManager:
         return None
 
     def run_through_filters(self, task_args, debug_wrapper=False, report=None):
-        """Run task via PTY (preserving colors) and pipe output through filter wrappers.
+        """Run a report through the filter wrappers: task | filter1 | filter2 ... | stdout.
 
-        Uses a pseudo-terminal so task produces full color/width output, then
-        feeds the captured bytes through each registered filter in order:
-            task [args]  ->  PTY capture  ->  filter1.stdin  ->  terminal
+        task sees the kind of stdout tw has: a terminal of the same size (a PTY), so colour, width
+        and dates are task's own business, or a pipe (vit, which asks for colour itself). Its stdin
+        stays tw's. Its stderr too, except that when both go to the same place they go through the
+        filters together, to keep their order.
 
-        Returns exit code of the task process.
+        Filters get TW_REPORT and TW_TASK_ARGS (JSON). One that isn't installed is skipped, with a
+        note on stderr. Returns task's exit code.
         """
         import pty
         import select as _select
+        import time as _time
 
-        filters = self.get_filters()
-
-        # Resolve all filter scripts first -- fail early if any missing
         resolved = []
-        for f in filters:
+        for f in self.get_filters():
             script_path = self.resolve_script(f['script'])
-            if not script_path:
-                print(f"[tw] Error: filter script '{f['script']}' not found")
-                print(f"[tw] Searched PATH and ~/.task/scripts/")
-                return 1
-            resolved.append(script_path)
-            debug(f"WrapperManager: filter resolved: {f['keyword']} -> {script_path}", 2)
+            if script_path:
+                resolved.append(script_path)
+            else:
+                print(f"[tw] filter '{f['script']}' not found (PATH, ~/.task/scripts): skipped",
+                      file=sys.stderr)
+        if not resolved:
+            return run_task(task_args).returncode
 
         if debug_wrapper:
             chain = ' | '.join([f"task {' '.join(task_args)}"] + resolved)
-            print(f"[tw-debug] Filter chain (PTY): {chain}", file=sys.stderr)
+            print(f"[tw-debug] Filter chain: {chain}", file=sys.stderr)
 
         task_bin = shutil.which('task')
         if not task_bin:
-            print("[tw] Error: task executable not found")
-            return 1
+            print("[tw] Error: task executable not found", file=sys.stderr)
+            return 127
 
-        # Get terminal dimensions so task renders at the correct width
-        try:
-            term_cols, term_rows = os.get_terminal_size()
-        except OSError:
-            term_cols, term_rows = 80, 24
+        if sys.stdout.isatty():
+            read_fd, write_fd = pty.openpty()
+            _like_terminal(write_fd, sys.stdout.fileno())
+        else:
+            read_fd, write_fd = os.pipe()
 
+        # The filters first, so a report shows as task writes it
         env = os.environ.copy()
-        env['COLUMNS'] = str(term_cols)
-        env['LINES']   = str(term_rows)
+        env['TW_REPORT']    = report or ''
+        env['TW_TASK_ARGS'] = json.dumps(task_args)
+        sys.stdout.flush()
+        procs, stdin = [], subprocess.PIPE
+        for i, script_path in enumerate(resolved):
+            last = i == len(resolved) - 1
+            p = subprocess.Popen([script_path], stdin=stdin,
+                                 stdout=None if last else subprocess.PIPE, env=env)
+            if procs:
+                procs[-1].stdout.close()    # the next filter has it
+            procs.append(p)
+            stdin = p.stdout
+        sink = procs[0].stdin
 
-        # Run task under a PTY so it believes it has a real terminal
-        master_fd, slave_fd = pty.openpty()
+        task_proc = subprocess.Popen(['task'] + list(task_args), executable=task_bin, stdout=write_fd,
+                                     stderr=write_fd if _same_file(1, 2) else None)
+        os.close(write_fd)
 
-        # Inject rc overrides so task outputs the canonical date format
-        # that filter scripts (e.g. nicedates) expect to parse.
-        rc_overrides = [
-            'rc._forcecolor=on',
-            'rc.dateformat=Y-M-D H:N:S',
-            'rc.verbose=all,-override',
-        ]
-        task_proc = subprocess.Popen(
-            ['task'] + rc_overrides + task_args,
-            executable=task_bin,
-            stdin=slave_fd,
-            stdout=slave_fd,
-            stderr=slave_fd,
-            env=env,
-        )
-        os.close(slave_fd)
-
-        # Drain the PTY master into a buffer. Read until every writer has closed the terminal
-        # (EIO), or, once task has exited, until it has been quiet for PTY_QUIET seconds: a child
-        # task left behind (a hook's background job) may still write a little, or may hold the
-        # terminal open and say nothing, which must not keep tw waiting.
-        import time as _time
-        PTY_QUIET = 0.3
-        output = b''
+        # Pass it on until every writer has closed (EIO or EOF), or, once task has exited, until it
+        # has been quiet for QUIET seconds: a child task left behind (a hook's background job) may
+        # still write a little, or may hold the output open and say nothing, which must not keep tw
+        # waiting.
+        QUIET = 0.3
         quiet_since = None          # set once task has exited; reset by any later output
         while True:
-            ready, _, _ = _select.select([master_fd], [], [], 0.05)
+            ready, _, _ = _select.select([read_fd], [], [], 0.05)
             if ready:
                 try:
-                    chunk = os.read(master_fd, 65536)
+                    chunk = os.read(read_fd, 65536)
                 except OSError:
                     break           # EIO: nobody has the terminal open any more
                 if not chunk:
                     break
-                output += chunk
+                try:
+                    sink.write(chunk)
+                    sink.flush()
+                except BrokenPipeError:
+                    break           # the reader has gone (tw ... | head)
                 if quiet_since is not None:
                     quiet_since = _time.monotonic()
             elif task_proc.poll() is not None:
                 now = _time.monotonic()
                 if quiet_since is None:
                     quiet_since = now
-                elif now - quiet_since >= PTY_QUIET:
+                elif now - quiet_since >= QUIET:
                     break
 
-        os.close(master_fd)
-        task_proc.wait()
-        task_rc = task_proc.returncode
-        debug(f"WrapperManager: task exit={task_rc}, captured {len(output)} bytes", 2)
-
-        # Chain filter processes: feed PTY output into first filter's stdin.
-        # For a single filter (common case), communicate() is simplest.
-        # For multiple filters, chain communicate() calls in sequence.
-
-        # Set NICEDATES_REPORT so filter scripts can honour nice.reports=
-        filter_env = os.environ.copy()
-        if report:
-            filter_env['NICEDATES_REPORT'] = report
-
-        current_input = output
-        for i, script_path in enumerate(resolved):
-            is_last = (i == len(resolved) - 1)
-            filter_proc = subprocess.Popen(
-                [script_path],
-                stdin=subprocess.PIPE,
-                stdout=None if is_last else subprocess.PIPE,
-                stderr=None,  # inherit stderr so filter messages reach terminal
-                env=filter_env,
-            )
-            if is_last:
-                # Last filter streams directly to terminal (stdout=None=inherited)
-                filter_proc.stdin.write(current_input)
-                filter_proc.stdin.close()
-                filter_proc.wait()
-            else:
-                # Intermediate filter: capture output for next stage
-                stdout_bytes, _ = filter_proc.communicate(input=current_input)
-                current_input = stdout_bytes
-
-        return task_rc  # task's exit code is authoritative
+        os.close(read_fd)
+        try:
+            sink.close()
+        except BrokenPipeError:
+            pass
+        for p in procs:
+            p.wait()
+        return task_proc.wait()
 
 
 
@@ -3576,11 +3597,9 @@ def pass_through_to_task(args, debug_wrapper=False):
             return 1  # a pre-exec script signalled abort
 
     try:
-        # Filter wrappers: report-only, pipe task output through registered scripts.
-        if wrapper_mgr.get_filters() and report:
-            rc = wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report)
-            if rc is not None:
-                return rc
+        # Filter wrappers: reports only, and only where someone looks at them
+        if report and wrapper_mgr.get_filters() and _filters_wanted(args):
+            return wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report)
 
         return run_task(args).returncode
 

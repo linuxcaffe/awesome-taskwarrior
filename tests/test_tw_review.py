@@ -150,7 +150,7 @@ def test_a_write_never_goes_through_filters(wrappers, monkeypatch):
 def test_a_report_still_goes_through_filters(wrappers, monkeypatch):
     monkeypatch.setattr(tw, '_task_vocab', lambda: VOCAB)
     monkeypatch.setattr(tw.WrapperManager, 'run_through_filters', lambda self, args, **k: 7)
-    assert tw.pass_through_to_task(['+work', 'list']) == 7
+    assert tw.pass_through_to_task(['+work', 'list', 'rc._forcecolor=on']) == 7
 
 
 # ── 3. tw -u: a failed remove stops the update; a restore leaves no duplicates ──
