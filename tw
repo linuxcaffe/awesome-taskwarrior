@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.23.0
+Version: 2.23.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,12 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.23.1:
+- Fixed: a wrapper script switched off (chmod -x, as hook-ctrl and tw-tweak do) crashed tw: with a
+  pre-exec one such as theme-wrap.py, on every command. Pre-exec and filter wrappers that are off
+  are skipped; a command wrapper says it is off and how to switch it on
+- Tests: tests/test_tw_wrapper_off.py
 
 Updates in v2.23.0:
 - Changed: filter wrappers (type filter; clog is the first since nicedates retired) see a report as
@@ -318,7 +324,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.23.0"
+VERSION = "2.23.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -918,8 +924,12 @@ class WrapperManager:
         script_path = shutil.which(script)
         if not script_path:
             scripts_dir = Path.home() / ".task" / "scripts" / script
-            if scripts_dir.exists():
+            if os.access(scripts_dir, os.X_OK):
                 script_path = str(scripts_dir)
+            elif scripts_dir.exists():
+                print(f"[tw] {keyword} is switched off: {scripts_dir} isn't executable", file=sys.stderr)
+                print(f"[tw] Switch it on with: chmod +x {scripts_dir}", file=sys.stderr)
+                return 1
             else:
                 print(f"[tw] Error: wrapper script '{script}' not found")
                 print(f"[tw] Searched PATH and ~/.task/scripts/")
@@ -1046,12 +1056,13 @@ class WrapperManager:
                 debug(f"WrapperManager: post-exec error for {script_path}: {e}", 1)
 
     def resolve_script(self, script):
-        """Find script in PATH or ~/.task/scripts/. Returns path or None."""
+        """Find script in PATH or ~/.task/scripts/. Returns path, or None if it isn't there or is
+        switched off (not executable)."""
         path = shutil.which(script)
         if path:
             return path
         candidate = Path.home() / ".task" / "scripts" / script
-        if candidate.exists():
+        if os.access(candidate, os.X_OK):
             return str(candidate)
         return None
 
@@ -1076,7 +1087,7 @@ class WrapperManager:
             if script_path:
                 resolved.append(script_path)
             else:
-                print(f"[tw] filter '{f['script']}' not found (PATH, ~/.task/scripts): skipped",
+                print(f"[tw] filter '{f['script']}' not found (PATH, ~/.task/scripts) or switched off: skipped",
                       file=sys.stderr)
         if not resolved:
             return run_task(task_args).returncode
