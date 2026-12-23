@@ -152,32 +152,13 @@ status      = release
 envar_ready = no
 tw_web      = yes
 
-[urgency-tweaker]
-path        = ~/dev/urgency-tweaker
-type        = script
-timing      = no
-debug       = yes
-status      = release
-envar_ready = no
-tw_web      = yes
-
-[hook-ctrl]
-path        = ~/dev/tw-hook-ctrl
-type        = script
-timing      = no
-debug       = no
-status      = testing
-envar_ready = yes
-tw_web      = yes
-
-[theme-select]
-path        = ~/dev/tw-theme-select
+[tw-tweak]
+path        = ~/dev/tw-tweak
 type        = wrapper
 timing      = no
 debug       = no
-status      = wip
+status      = release
 envar_ready = yes
-skip_testing = yes
 tw_web      = no       # terminal UI tool
 
 [gtk]
