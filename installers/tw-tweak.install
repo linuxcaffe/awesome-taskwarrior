@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# ============================================================================
+# tw-tweak - Installer Script
+# HANDCRAFTED: make-awesome must not regenerate it. It takes over the keywords and settings of the
+# three apps tw-tweak replaces, and a removal keeps the user's urgency.rc.
+# ============================================================================
+set -euo pipefail
+
+VERSION="1.0.0"
+APPNAME="tw-tweak"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main"
+
+TASKRC="${TASKRC:-${HOME}/.taskrc}"
+TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
+SCRIPTS_DIR="${TASK_DIR}/scripts"
+CONFIG_DIR="${TASK_DIR}/config"
+DOCS_DIR="${TASK_DIR}/docs"
+MANIFEST_FILE="${CONFIG_DIR}/.tw_manifest"
+WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
+INCLUDED_RC="${CONFIG_DIR}/included.rc"
+
+SCRIPTS=(tw-tweak tweak-urgency tweak-themes tweak-hooks tweak-reports theme-wrap.py
+         tw_tui.py tw_app.py tweak_urgency.py tweak_themes.py tweak_hooks.py tweak_reports.py)
+
+# keyword|script|description|type. "report", not "reports": that is a command of task's own.
+WRAPPERS=(
+    "theme|tweak-themes|tw-tweak: preview and select color themes, a theme per report|command"
+    "urgency|tweak-urgency|tw-tweak: see and set urgency coefficients (tw urgency projects)|command"
+    "hooks|tweak-hooks|tw-tweak: hooks, scripts and rc includes on and off, and a page per app: info, readme, config|command"
+    "report|tweak-reports|tw-tweak: change a report's columns, labels, sort and filter, or make a new one, with a live preview|command"
+    "theme-switch|theme-wrap.py|tw-tweak: shows a report in the theme set for it (report.NAME.theme in themes.rc)|pre-exec"
+)
+# Scripts of the apps tw-tweak replaces: a keyword that runs one is ours to take.
+OLD_SCRIPTS=" theme-select.py urgency-tweaker hook-ctrl "
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; BLUE='\033[0;34m'; NC='\033[0m'
+tw_msg()     { echo -e "${BLUE}[tw]${NC} $*"; }
+tw_success() { echo -e "${GREEN}[tw] [OK]${NC} $*"; }
+tw_error()   { echo -e "${RED}[tw] [FAIL]${NC} $*" >&2; }
+
+# The script a keyword runs now, "" when it isn't registered
+keyword_script() { awk -F'|' -v k="$1" '$1 == k {print $2; exit}' "$WRAPPERS_FILE" 2>/dev/null || true; }
+
+# Drop a keyword's line
+drop_keyword() {
+    awk -F'|' -v k="$1" '$1 != k' "$WRAPPERS_FILE" > "$WRAPPERS_FILE.tmp"
+    mv "$WRAPPERS_FILE.tmp" "$WRAPPERS_FILE"
+}
+
+install() {
+    local f stage line kw script now
+    tw_msg "Installing tw-tweak v$VERSION..."
+    mkdir -p "$SCRIPTS_DIR" "$CONFIG_DIR" "$DOCS_DIR"
+
+    # Everything is fetched before anything is placed
+    stage=$(mktemp -d)
+    trap "rm -rf '$stage'" EXIT
+    for f in "${SCRIPTS[@]}" urgency.rc README.md; do
+        curl -fsSL "$BASE_URL/$f" -o "$stage/$f" || { tw_error "Failed to download $f"; return 1; }
+    done
+
+    for f in "${SCRIPTS[@]}"; do
+        rm -f "$SCRIPTS_DIR/$f"         # a link into a clone: replace it, never write through it
+        cp "$stage/$f" "$SCRIPTS_DIR/$f"
+        chmod 755 "$SCRIPTS_DIR/$f"
+    done
+    cp "$stage/README.md" "$DOCS_DIR/tw-tweak_README.md"
+
+    # urgency.rc is the user's: one that is there (urgency-tweaker's, say) stays as it is
+    [ -f "$CONFIG_DIR/urgency.rc" ] || cp "$stage/urgency.rc" "$CONFIG_DIR/urgency.rc"
+    local inc='include[[:space:]].*/urgency\.rc([[:space:]]|$)' path="$CONFIG_DIR/urgency.rc"
+    [ "$TASK_DIR" = "$HOME/.task" ] && path="~/.task/config/urgency.rc"
+    if grep -qE "^[[:space:]]*$inc" "$TASKRC" "$INCLUDED_RC" 2>/dev/null; then
+        :
+    elif [ -f "$INCLUDED_RC" ]; then
+        echo "include $path" >> "$INCLUDED_RC"
+        tw_msg "Added urgency.rc to included.rc"
+    else
+        echo "include $path" >> "$TASKRC"
+        tw_msg "Added urgency.rc to $(basename "$TASKRC")"
+    fi
+
+    local stamp; stamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    for f in "${SCRIPTS[@]/#/$SCRIPTS_DIR/}" "$CONFIG_DIR/urgency.rc" "$DOCS_DIR/tw-tweak_README.md"; do
+        echo "$APPNAME|$VERSION|$f||$stamp" >> "$MANIFEST_FILE"
+    done
+
+    touch "$WRAPPERS_FILE"
+    for line in "${WRAPPERS[@]}"; do
+        IFS='|' read -r kw script _ <<< "$line"
+        now=$(keyword_script "$kw")
+        if [ -n "$now" ] && [ "$now" != "$script" ] && [[ "$OLD_SCRIPTS" != *" $now "* ]]; then
+            tw_msg "Left the keyword '$kw' alone: it runs $now (tw-tweak's is $script)"
+            continue
+        fi
+        [ -z "$now" ] || drop_keyword "$kw"
+        echo "$line" >> "$WRAPPERS_FILE"
+    done
+
+    tw_success "Installed tw-tweak v$VERSION: tw-tweak, or tw urgency, tw theme, tw hooks, tw report"
+    for f in urgency-tweaker theme-select hook-ctrl; do
+        if grep -q "^$f|" "$MANIFEST_FILE"; then
+            tw_msg "tw-tweak replaces $f, and has your settings from it. To remove it: tw -r $f"
+        fi
+    done
+}
+
+remove() {
+    local f line kw script
+    tw_msg "Removing tw-tweak..."
+    for f in "${SCRIPTS[@]}"; do rm -f "$SCRIPTS_DIR/$f"; done
+    rm -f "$DOCS_DIR/tw-tweak_README.md"
+    if [ -f "$MANIFEST_FILE" ]; then
+        sed -i.bak "/^$APPNAME|/d" "$MANIFEST_FILE"
+    fi
+    if [ -f "$WRAPPERS_FILE" ]; then
+        for line in "${WRAPPERS[@]}"; do
+            IFS='|' read -r kw script _ <<< "$line"
+            [ "$(keyword_script "$kw")" != "$script" ] || drop_keyword "$kw"
+        done
+    fi
+    tw_success "Removed tw-tweak"
+    tw_msg "Your settings stay, and stay in effect: urgency.rc, themes.rc and reports.rc in $CONFIG_DIR"
+}
+
+case "${1:-install}" in
+    install)          install ;;
+    remove|uninstall) remove ;;
+    *) echo "Usage: $0 {install|remove}"; exit 1 ;;
+esac

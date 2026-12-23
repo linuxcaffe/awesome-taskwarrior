@@ -263,12 +263,11 @@ Run `tw -l` to see the current registry, or browse:
 - [deps-mgmt](https://github.com/linuxcaffe/tw-deps-mgmt-hook) v0.3.0 — Manages finishing and deleting tasks that have dependencies, and shows dependency trees
 - [events](https://github.com/linuxcaffe/tw-events) v0.4.0 — Puts the calendar's non-task entries into Taskwarrior as holidays: public holidays, moon phases, seasons, clock changes and your own events
 - [mobilize](https://github.com/linuxcaffe/tw-mobilize) v0.10.4 — Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes
-- [theme-select](https://github.com/linuxcaffe/tw-theme-select) v0.8.0 — ncurses TUI for previewing and selecting Taskwarrior color themes, with per-report theme switching
+- [tw-tweak](https://github.com/linuxcaffe/tw-tweak) v1.0.0 — Adjust Taskwarrior from the terminal: tabs for urgency, color themes, hooks and reports, with a live preview
 
 ### Scripts
 
 - [gtk](https://github.com/linuxcaffe/tw-gtk) v1.2.2 — GTK GUI library and extensions for Taskwarrior, powered by YAD
-- [hook-ctrl](https://github.com/linuxcaffe/tw-hook-ctrl) v0.3.3 — A three-panel terminal dashboard to turn installed hooks, scripts and config includes on and off
 - [matrix-taskbot](https://github.com/linuxcaffe/tw-matrix-bot) v0.2.0 — Matrix bot for Taskwarrior: query and add tasks from any Matrix client
 - [powerline-taskwarrior](https://github.com/linuxcaffe/powerline-taskwarrior) v2.0.2 — Powerline segments for Taskwarrior: context, active task, next task, pending count
 - [resched](https://github.com/linuxcaffe/tw-sched-sh) v1.0.0 — Review and update stale-dated tasks
@@ -277,7 +276,6 @@ Run `tw -l` to see the current registry, or browse:
 - [taskwarrior](https://github.com/linuxcaffe/taskwarrior-2.6) v2.6.3-1 — Installs or updates Taskwarrior 2.6.3: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
 - [tw-tui](https://github.com/linuxcaffe/tw-tui) v25.4-tw26 — Terminal UI for Taskwarrior 2.6.x: a fork of taskwarrior-tui pinned to the last version for Taskwarrior 2
 - [tw-web](https://github.com/linuxcaffe/tw-web) v2.1.1 — A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda and Calendar, installable as a PWA, updated in place by tw -u
-- [urgency-tweaker](https://github.com/linuxcaffe/urgency-tweaker) v1.0.0 — A terminal app to understand and tune your urgency coefficients
 - [vit](https://github.com/linuxcaffe/vit) v1.4.12 — Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
 
 <!-- /extensions -->

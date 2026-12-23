@@ -1,0 +1,35 @@
+# tw-tweak.meta
+# Adjust Taskwarrior from the terminal: tabs for urgency, color themes, hooks and reports, with a live preview
+
+name=tw-tweak
+version=1.0.0
+type=wrapper
+description=Adjust Taskwarrior from the terminal: tabs for urgency, color themes, hooks and reports, with a live preview
+repo=https://github.com/linuxcaffe/tw-tweak
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main
+files=tw-tweak:script,tweak-urgency:script,tweak-themes:script,tweak-hooks:script,tweak-reports:script,theme-wrap.py:script,tw_tui.py:script,tw_app.py:script,tweak_urgency.py:script,tweak_themes.py:script,tweak_hooks.py:script,tweak_reports.py:script,urgency.rc:config,README.md:doc
+included=urgency.rc
+tags=tui,urgency,theme,color,hooks,scripts,includes,reports,config
+
+checksums=e9abb1d3de92b941dca5963f9e7d8426472db32d604449b6f0b5f41a017f4535,e216ea45167b33e9c7422049eeb2a4e6c3028712e816c746547462b5dff583a4,549dfe60e9301f2dad4a6bfbb8465d188ce819bbfff42746e907717c747b37f3,22c989855345cbe93b68dc46a0d086e5a6ff61218bf9a79a8705ea4b6c5ca7ce,52f1ae882d5467163eb0765c942d2079804461a4d5e58e6bcd95f21814125606,46d6a77873e6b94a41865c02a36cce43ba680d38196ab49c869528be8298228a,0bdc27b93d255d67afcbb68d976342cd36ccc24b4489e08770ff4e857cfd149f,c7a71e53c6ac875919838a94fac21039cea9698ee587274ca84adcc164824ec3,6cd144c8fe2277fbfe1a20869c763919147433a22d3409bda8a3280bff381640,e7d68934a34fff56b8eed6c1ab7a15b740c6f2485cc7b0c3b9510dbde3ccb313,270a9b420a2593a349cd6340addc6f2069e20599b7394b7d80cbc47b78e14c77,6378395cff686b87eee314af9b78d2030d175402a78f6e975583009813d91c2b,c74ddc3b6badf041ac92df2cf013ebc63d2b7046347736a870e913c243ef971b,736728bd81709d69e4d9dd0057a36263f15086e60b2491a9e5b4e4f30f8e315c
+
+author=linuxcaffe + Claude
+license=MIT
+requires_taskwarrior=2.6.0
+requires_python=3.8
+
+wrapper.1.keyword=theme
+wrapper.1.script=tweak-themes
+wrapper.1.type=command
+wrapper.2.keyword=urgency
+wrapper.2.script=tweak-urgency
+wrapper.2.type=command
+wrapper.3.keyword=hooks
+wrapper.3.script=tweak-hooks
+wrapper.3.type=command
+wrapper.4.keyword=report
+wrapper.4.script=tweak-reports
+wrapper.4.type=command
+wrapper.5.keyword=theme-switch
+wrapper.5.script=theme-wrap.py
+wrapper.5.type=pre-exec
