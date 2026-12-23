@@ -204,7 +204,7 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   the app's code must default every key it reads. Generated installers have no post-install step; an app
   that must write its own config does it itself (tw-events' `events init` writes `events.rc`, keeps
   what's there, and adds its own includes only after the files they name exist).
-- **On/off:** a hook runs only when executable. `hook-ctrl` toggles the bit, scripts' bits, and
+- **On/off:** a hook runs only when executable. `tw-tweak hooks` toggles the bit, scripts' bits, and
   `include` lines. Prefer a setting when the user may want the feature "paused but installed".
 
 ## 8. Packaging and the fleet list
