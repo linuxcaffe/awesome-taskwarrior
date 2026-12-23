@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ============================================================================
+# alarms - Installer Script
+# Version: 0.1.0
+#
+# HANDCRAFTED - do not overwrite with make-awesome.py --install
+# Runs `alarms setup` on install and `alarms setup stop` on remove: the regular
+# check (a systemd user timer, or a Termux job) belongs to the station, not to
+# ~/.task, which stations share. Also registers the alarms command with tw.
+# ============================================================================
+
+VERSION="0.1.0"
+APPNAME="alarms"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-alarms-hook/main"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+tw_msg() { echo -e "${BLUE}[tw]${NC} $*"; }
+tw_success() { echo -e "${GREEN}[tw] [OK]${NC} $*"; }
+tw_error() { echo -e "${RED}[tw] [FAIL]${NC} $*" >&2; }
+
+HOME="${HOME:-$(eval echo ~$USER)}"
+TASKRC="${TASKRC:-${HOME}/.taskrc}"
+TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
+export TW_TASK_DIR="$TASK_DIR"
+HOOKS_DIR="${TASK_DIR}/hooks"
+SCRIPTS_DIR="${TASK_DIR}/scripts"
+CONFIG_DIR="${TASK_DIR}/config"
+DOCS_DIR="${TASK_DIR}/docs"
+MANIFEST_FILE="${CONFIG_DIR}/.tw_manifest"
+WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
+INCLUDED_RC="${CONFIG_DIR}/included.rc"
+if [ "$TASK_DIR" = "$HOME/.task" ]; then INC_DIR="~/.task/config"; else INC_DIR="$CONFIG_DIR"; fi
+HOOKS="on-add_zz-alarms.py on-modify_zz-alarms.py on-exit_zz-alarms.py"
+
+install() {
+    tw_msg "Installing alarms v$VERSION..."
+    mkdir -p "$HOOKS_DIR" "$SCRIPTS_DIR" "$CONFIG_DIR" "$DOCS_DIR"
+
+    # Everything is fetched before anything is put in place: half a set of hooks is worse than none
+    STAGE=$(mktemp -d)
+    trap 'rm -rf "$STAGE"' EXIT
+    for f in $HOOKS alarms alarm.rc README.md; do
+        curl -fsSL "$BASE_URL/$f" -o "$STAGE/$f" || { tw_error "Failed to download $f"; return 1; }
+    done
+
+    # The field first: until Taskwarrior knows it, alarm: is text in the description
+    if [ ! -f "$CONFIG_DIR/alarm.rc" ]; then
+        cp "$STAGE/alarm.rc" "$CONFIG_DIR/alarm.rc"
+    elif cmp -s "$STAGE/alarm.rc" "$CONFIG_DIR/alarm.rc"; then
+        rm -f "$CONFIG_DIR/alarm.rc.new"
+    else
+        cp "$STAGE/alarm.rc" "$CONFIG_DIR/alarm.rc.new"
+        tw_msg "Kept your alarm.rc; the new default is alarm.rc.new"
+    fi
+    if grep -qE "^[[:space:]]*include[[:space:]].*/alarm\.rc([[:space:]]|$)" "$TASKRC" "$INCLUDED_RC" 2>/dev/null; then
+        tw_msg "Already included: alarm.rc"
+    elif grep -qE "^[[:space:]]*#[[:space:]]*include[[:space:]].*/alarm\.rc([[:space:]]|$)" "$INCLUDED_RC" 2>/dev/null; then
+        sed -i.bak -E "s|^[[:space:]]*#[[:space:]]*(include[[:space:]].*/alarm\.rc)([[:space:]].*)?$|\1|" "$INCLUDED_RC"
+        tw_msg "Re-enabled include in included.rc: alarm.rc"
+    elif [ -f "$INCLUDED_RC" ]; then
+        echo "include $INC_DIR/alarm.rc" >> "$INCLUDED_RC"
+        tw_msg "Added include to included.rc: alarm.rc"
+    else
+        echo "include $INC_DIR/alarm.rc" >> "$TASKRC"
+        tw_msg "Added include to $(basename "$TASKRC"): alarm.rc"
+    fi
+
+    cp "$STAGE/alarms" "$SCRIPTS_DIR/alarms"
+    chmod +x "$SCRIPTS_DIR/alarms"
+    for f in $HOOKS; do
+        cp "$STAGE/$f" "$HOOKS_DIR/$f"
+        chmod +x "$HOOKS_DIR/$f"
+    done
+    cp "$STAGE/README.md" "$DOCS_DIR/alarms_README.md"
+
+    if ! grep -q "^alarms|" "$WRAPPERS_FILE" 2>/dev/null; then
+        echo "alarms|alarms|alarms: what will ring and when; alarms test makes the noise, alarms setup chooses who rings here|command" >> "$WRAPPERS_FILE"
+        tw_msg "Registered wrapper: alarms"
+    fi
+
+    TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    for file in "$HOOKS_DIR/on-add_zz-alarms.py" "$HOOKS_DIR/on-modify_zz-alarms.py" \
+                "$HOOKS_DIR/on-exit_zz-alarms.py" "$SCRIPTS_DIR/alarms" \
+                "$CONFIG_DIR/alarm.rc" "$DOCS_DIR/alarms_README.md"; do
+        echo "$APPNAME|$VERSION|$file||$TIMESTAMP" >> "$MANIFEST_FILE"
+    done
+
+    # Installed all the same if this fails: say so, and how to try again
+    TASKRC="$TASKRC" "$SCRIPTS_DIR/alarms" setup || tw_error "The regular check isn't running: try 'alarms setup'"
+
+    tw_success "Installed alarms v$VERSION"
+    echo ""
+    tw_msg "Try: alarms test        then: task add Tea alarm:4min"
+    tw_msg "On a phone that shares this ~/.task (Termux, Fossify Clock), once: alarms setup fossify"
+    tw_msg "Documentation: $DOCS_DIR/alarms_README.md"
+    echo ""
+}
+
+remove() {
+    tw_msg "Removing alarms..."
+    if [ ! -f "$MANIFEST_FILE" ]; then
+        tw_error "Manifest file not found"
+        return 1
+    fi
+
+    # Which alarms were set is kept (~/.local/state/tw-alarms), so tw -u picks up where it was
+    [ -f "$SCRIPTS_DIR/alarms" ] && { "$SCRIPTS_DIR/alarms" setup stop || true; }
+
+    # alarm.rc stays, with its include: it holds the user's settings, and without the field
+    # Taskwarrior would show every alarm: as an orphan
+    grep "^$APPNAME|" "$MANIFEST_FILE" | cut -d"|" -f3 | while read -r file; do
+        file="${file/#\~/$HOME}"
+        [ "$(basename "$file")" = alarm.rc ] && continue
+        if [ -f "$file" ]; then
+            rm "$file"
+            tw_msg "Removed: $(basename "$file")"
+        fi
+    done
+    [ -f "$WRAPPERS_FILE" ] && sed -i.bak "/^alarms|/d" "$WRAPPERS_FILE"
+    sed -i.bak "/^$APPNAME|/d" "$MANIFEST_FILE"
+    tw_msg "Kept: $CONFIG_DIR/alarm.rc"
+    tw_success "Removed alarms"
+}
+
+case "${1:-install}" in
+    install) install ;;
+    remove|uninstall) remove ;;
+    *) echo "Usage: $0 {install|remove}"; exit 1 ;;
+esac

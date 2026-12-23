@@ -1,0 +1,18 @@
+# alarms.meta
+# Rings when a task's alarm: says so, on a desktop or an Android phone
+
+name=alarms
+version=0.1.0
+type=hook
+description=Rings when a task's alarm: says so, on a desktop or an Android phone
+repo=https://github.com/linuxcaffe/tw-alarms-hook
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-alarms-hook/main
+files=on-add_zz-alarms.py:hook,on-modify_zz-alarms.py:hook,on-exit_zz-alarms.py:hook,alarms:script,alarm.rc:config,README.md:doc
+included=alarm.rc
+tags=alarm, reminder, notification, clock, android, fossify, hook
+
+checksums=9a69ba94ef1a63ad8d71529bd65cabb9e1808797bbce1d69b754cfd684b7f1e6,57ceeb918eaece4a7819496f7ec4e3c0cd6c85ae634de0d091e3ea11f7589718,97e4a2832f70b1d5dcc5d5f7ddd2cdb3836f7f7377d694f25654eeaf4e98e98c,e47fae85153b81a3c5b6d33a4724b4321896cb089b07990def1a71249396a8e7,4f0b941fee00b113a94dd1ca990413bf4f03cf7ce9ae757e67f30cf87cb6693a,aa682e4b18b6fd3e7c707a1ecf2e3ec9de1fac4db383aeed671fe9ba06c982fa
+
+author=Designed by linuxcaffe, coded by claude
+license=MIT
+requires_taskwarrior=2.6.0

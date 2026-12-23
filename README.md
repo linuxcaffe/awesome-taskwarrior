@@ -238,6 +238,7 @@ Run `tw -l` to see the current registry, or browse:
 ### Hooks
 
 - [agenda-edate](https://github.com/linuxcaffe/tw-agenda-hook) v1.1.1 — Adds an "effective date" taken from due, scheduled, wait and until, and agenda reports that sort by it
+- [alarms](https://github.com/linuxcaffe/tw-alarms-hook) v0.1.0 — Rings when a task's alarm: says so, on a desktop or an Android phone
 - [daily-email](https://github.com/linuxcaffe/tw-daily-email) v0.1.1 — Send a daily Taskwarrior report by email via msmtp and systemd timer
 - [gamify](https://github.com/linuxcaffe/tw-gamify-hook) v0.2.0 — Scores what you do and what you ignore, with points, ranks and prizes
 - [gittw](https://github.com/linuxcaffe/gittw) v0.13.3 — Shares ~/.task between stations through git, merging by task UUID, with a hook that commits after every change
