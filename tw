@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.23.1
+Version: 2.23.2
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,11 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.23.2:
+- Fixed: installers get the real file as TASKRC, not a link to it. One that edited a ~/.taskrc linked
+  to gittw's shared ~/.task/.taskrc (sed -i) left a plain copy in its place, and the two drifted apart
+- Tests: tests/test_tw_taskrc_link.py
 
 Updates in v2.23.1:
 - Fixed: a wrapper script switched off (chmod -x, as hook-ctrl and tw-tweak do) crashed tw: with a
@@ -324,7 +329,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.23.1"
+VERSION = "2.23.2"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1651,7 +1656,7 @@ class AppManager:
             'DOCS_DIR': str(self.paths.docs_dir),
             'MAN_DIR': str(self.paths.man_dir),
             'LOGS_DIR': str(self.paths.logs_dir),
-            'TASKRC': str(self.paths.taskrc),
+            'TASKRC': os.path.realpath(self.paths.taskrc),   # sed -i would replace a link with a copy
             'TW_COMMON': str(self.paths.lib_dir / 'tw-common.sh'),
         })
         if dry_run:

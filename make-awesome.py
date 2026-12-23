@@ -18,7 +18,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.24.2
+Version: 4.24.3
 """
 
 import ast
@@ -33,7 +33,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.24.2"
+VERSION = "4.24.3"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2001,6 +2001,8 @@ def generate_installer(info: ProjectInfo) -> bool:
             f.write('# Directories\n')
             f.write('HOME="${HOME:-$(eval echo ~$USER)}"\n')
             f.write('TASKRC="${TASKRC:-${HOME}/.taskrc}"\n')
+            # gittw links ~/.taskrc to a shared file; sed -i would put a plain copy in the link's place
+            f.write('if [ -L "$TASKRC" ]; then TASKRC=$(readlink -f "$TASKRC"); fi\n')
             f.write('TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"\n')
             f.write('HOOKS_DIR="${TASK_DIR}/hooks"\n')
             f.write('SCRIPTS_DIR="${TASK_DIR}/scripts"\n')
