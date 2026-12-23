@@ -3,12 +3,12 @@ set -euo pipefail
 
 # ============================================================================
 # taskwarrior - Installer Script (hand-written)
-# Runs the taskwarrior-2.6 repo's install.sh, which puts Taskwarrior 2.6.2 on this station, and keeps
+# Runs the taskwarrior-2.6 repo's install.sh, which puts Taskwarrior 2.6.3 on this station, and keeps
 # it as ~/.task/scripts/taskwarrior-2.6 so any station sharing ~/.task (gittw) can do the same.
 # The manifest lists only what's under ~/.task: the binary is this station's, and ~/.task is shared.
 # ============================================================================
 
-VERSION="2.6.2-3"
+VERSION="2.6.3-1"
 APPNAME="taskwarrior"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.6/main"
 
@@ -47,7 +47,7 @@ install() {
     chmod +x "${COMMAND}.new"
     if ! bash "${COMMAND}.new"; then
         rm -f "${COMMAND}.new"
-        tw_error "Taskwarrior 2.6.2 isn't installed (above: why, and what to do)"
+        tw_error "Taskwarrior 2.6.3 isn't installed (above: why, and what to do)"
         return 1
     fi
     mv -f "${COMMAND}.new" "$COMMAND"
