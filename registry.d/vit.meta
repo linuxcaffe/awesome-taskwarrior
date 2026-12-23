@@ -2,7 +2,7 @@
 # Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
 
 name=vit
-version=1.4.12
+version=1.4.13
 type=script
 description=Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
 repo=https://github.com/linuxcaffe/vit
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/vit/1.3
 files=vit:script,vit.1:doc,vitrc.5:doc,README.md:doc
 tags=tui,terminal,ui,interface,vim,curses
 
-checksums=b488d6bd915f2fc92ca6d061579bee6d8a276d37f800707db130bb9dcec29606,c3b95ee509d211fc6183f37ff09f61afd471946ff9ee44c09e75f0005575cd03,0caafdab058df21cd5de9e8a664419b19c3ad995e151d97afc284e55bfdc7cf6,3e242a0b2b2df8123fbc8852f1075417eec1b3f5d618fc2e17c84b7471465845
+checksums=c0a8b63080efb2efc1d9aac585086ccc2e8ee3b16965568f1c51af71aee3ae15,c3b95ee509d211fc6183f37ff09f61afd471946ff9ee44c09e75f0005575cd03,0caafdab058df21cd5de9e8a664419b19c3ad995e151d97afc284e55bfdc7cf6,3e242a0b2b2df8123fbc8852f1075417eec1b3f5d618fc2e17c84b7471465845
 
 author=Steve Rader (original), Scott Kostyshak (maintainer to 2018), linuxcaffe + Claude (fleet)
 license=GPL-3.0-or-later
