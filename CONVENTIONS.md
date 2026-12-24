@@ -165,6 +165,9 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   never a hard-coded `~/.task`. That's what `envar_ready = yes` in `awesome.rc` records.
 - **Debug and timing.** `TW_DEBUG=<level>` (set by `tw --debug=N`) and `TW_TIMING=1` (set by
   `tw --timing`) as injected by `make-awesome.py --debug` / `--timing`.
+  `debug = no` / `timing = no` in `awesome.rc` holds for the plain pipeline as for `--fleet`: no block is
+  added (4.25.0). The debug block loads `pathlib` and `datetime` only while debugging; a release makes an
+  older block do the same.
 
 ## 6. Rules for clients
 

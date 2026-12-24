@@ -180,7 +180,7 @@ def test_fleet_pipeline_skips_meta_and_install(monkeypatch):
     monkeypatch.setattr(ma, 'IS_FLEET_MODE', True)
     called = []
     for stage in ('gitignore', 'debug', 'testing', 'timing', 'envar', 'stdhelp'):
-        monkeypatch.setattr(ma, f'cmd_{stage}', lambda args, s=stage: called.append(s) or 0)
+        monkeypatch.setattr(ma, f'cmd_{stage}', lambda args, s=stage, **k: called.append(s) or 0)
     monkeypatch.setattr(ma, 'cmd_meta', lambda args: (called.append('meta'), (0, None))[1])
     monkeypatch.setattr(ma, 'cmd_install', lambda args, info=None: called.append('install') or 0)
     monkeypatch.setattr(ma, 'cmd_push', lambda args, m: called.append('push') or 0)
