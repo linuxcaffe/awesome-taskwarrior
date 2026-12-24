@@ -141,6 +141,10 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   is lost: the outer command saves its own copy of the data over it (2.6.2, verified 2026-10-31,
   deps-mgmt). Leave the change in a file and apply it from on-exit (recurrence's
   `recurrence_propagate.json`), or put it in the task JSON you print.
+- **An empty new task means undo of an add.** `task undo` runs on-modify too. After an add (or a log), the
+  second line is `{}`: print the **first** line, do nothing else, exit 0. Printing `{}` or nothing makes
+  Taskwarrior refuse the undo (2.6.2 to 2.6.4, verified 2026-12-23, agenda-edate). From 2.6.5 and 2.7 on,
+  on-modify isn't called there at all.
 - **Fail open.** An unexpected error in an optional feature must not stop the user's command: catch it,
   print the task JSON, exit 0.
 - **on-exit hooks run for reads too,** with empty stdin. Clients run reads with `rc.hooks=off`, but
