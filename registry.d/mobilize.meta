@@ -2,7 +2,7 @@
 # Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes
 
 name=mobilize
-version=0.10.5
+version=0.10.6
 type=wrapper
 description=Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes
 repo=https://github.com/linuxcaffe/tw-mobilize
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-mobilize/main
 files=mobilize.py:script:~/.task/scripts/mobilize,README.md:doc
 tags=android, termux, setup, stations, sync, gittw, tw-web
 
-checksums=3de32e4ab5cc4a439493969fd2e0369bc9d72d7f01db7750b3ab934123c843ef,8b649e0f300296dd5c5c9cc16383baf5babf81fdd8acea39303422a35b5fc5fe
+checksums=98158caa0518bccb586796cf8cebe5095ad347128e0690046b49de49ee57c64a,03ca67ef5f976724b6a21f7a25b443af3848b44930729d1c5ec6f6ecf860b2a8
 
 author=linuxcaffe + Claude
 license=MIT
