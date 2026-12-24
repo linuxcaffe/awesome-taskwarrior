@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ============================================================================
 # alarms - Installer Script
-# Version: 0.1.0
+# Version: 0.2.0
 #
 # HANDCRAFTED - do not overwrite with make-awesome.py --install
 # Runs `alarms setup` on install and `alarms setup stop` on remove: the regular
@@ -11,7 +11,7 @@ set -euo pipefail
 # ~/.task, which stations share. Also registers the alarms command with tw.
 # ============================================================================
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 APPNAME="alarms"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-alarms-hook/main"
 
