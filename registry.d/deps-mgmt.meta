@@ -2,20 +2,20 @@
 # Manages finishing and deleting tasks that have dependencies, and shows dependency trees
 
 name=deps-mgmt
-version=0.3.0
+version=0.3.1
 type=wrapper
 description=Manages finishing and deleting tasks that have dependencies, and shows dependency trees
 repo=https://github.com/linuxcaffe/tw-deps-mgmt-hook
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-deps-mgmt-hook/master
-files=on-modify_deps-mgmt.py:hook
+files=on-modify_deps-mgmt.py:hook,README.md:doc
 tags=deps, tree, parent, child, management, hook
 
-checksums=78f4876a4cd7ab098029bb6676ef9cd57cf8ffe4e0a612e6d504f92dc1512bdf
+checksums=99f7c1d1e709ef1b2619c7c2d15b679637e29220e33d969132dde4b5c88d6e3a,1adfeff4ba5279f6f91432bfe23ad6ced71d6892196b07ff383bc899c7c97d79
 
 author=Designed by linuxcaffe, implemented by Claude Sonnet
 license=MIT
 requires_taskwarrior=2.6.0
 
-wrapper.keyword=deps
-wrapper.script=deps
-wrapper.type=command
+wrapper.1.keyword=deps
+wrapper.1.script=deps
+wrapper.1.type=command
