@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.23.2
+Version: 2.24.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,14 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.24.0:
+- Added: tw -u without a name updates every installed app the registry has a newer version of: it
+  lists them, asks once, goes on past one that fails and sums up. +tag/-tag narrow it, --dry-run
+  only lists; without a terminal it lists and changes nothing. An older registry version (GitHub's
+  cache just after a release) is left alone, not installed over the newer one
+- Fixed: tw -u APP --dry-run updated the app
+- Tests: tests/test_tw_update_all.py
 
 Updates in v2.23.2:
 - Fixed: installers get the real file as TASKRC, not a link to it. One that edited a ~/.taskrc linked
@@ -329,7 +337,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.23.2"
+VERSION = "2.24.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -689,7 +697,7 @@ TW_FLAGS = [
     Flag('',   '--timing',              'flag', 'Show per-hook timing breakdown', '[cmd]',
          passthrough=True),
     Flag('-t', '--tui',                 'flag', 'Launch terminal UI (tw-tui)', passthrough=True),
-    Flag('-u', '--update',              'arg',  'Update an application', 'APP', 'installed'),
+    Flag('-u', '--update',              'opt',  'Update an application (all if no name)', '[APP]', 'installed'),
     Flag('',   '--verify',              'arg',  'Verify application checksums', 'APP', 'installed'),
     Flag('-v', '--version',             'flag', 'Show tw and taskwarrior versions'),
     Flag('-V', '--vit',                 'flag', 'Open a report in vit', '[cmd]', passthrough=True),
@@ -1569,6 +1577,11 @@ def _repair_after_remove(paths, app_name):
         print(f"[tw] [!] Commented out an include whose file is gone: {item}")
 
 
+def _version_key(version):
+    """'2.10.0' -> (2, 10, 0), to compare; '2.6.4-1' -> (2, 6, 4, 1)."""
+    return tuple(int(n) for n in re.findall(r'\d+', str(version)))
+
+
 def _shared_station_ok(app_manager, action, app_name, dry_run=False):
     """tw -I/-u/-r on a shared ~/.task: the update station only (or asked), then pull first.
     Not for tw itself (it updates by re-running install.sh) or a dry run."""
@@ -1979,6 +1992,65 @@ class AppManager:
             
             return False
     
+    def upgradable(self, tag_filter=None):
+        """(newer, older): [(app, installed version, registry version)] for the installed apps whose
+        registry version differs. None when the registry can't be read."""
+        installed = self.manifest.apps()
+        available = set(self.registry.list_apps())
+        if not available:
+            return None
+        newer, older = [], []
+        for app, meta in self.registry.get_metas(sorted(set(installed) & available)).items():
+            if not meta or (tag_filter and not tag_filter.matches(meta.get_tags())):
+                continue
+            have, new = installed[app], meta.get('version')
+            if new and have != new:
+                (newer if _version_key(new) > _version_key(have) else older).append((app, have, new))
+        return newer, older
+
+    def update_all(self, tag_filter=None, dry_run=False):
+        """tw -u: update every app the registry has a newer version of, after asking once. One that
+        fails doesn't stop the rest. True unless one failed or the registry can't be read."""
+        found = self.upgradable(tag_filter)
+        if found is None:
+            print("[tw] [X] Couldn't read the registry; nothing updated")
+            return False
+        newer, older = found
+        for app, have, new in older:
+            print(f"[tw] {app}: v{have} is newer than the registry's v{new}; left alone")
+        if not newer:
+            print("[tw] Nothing to update" + (f" (filtered by {tag_filter})" if tag_filter else ""))
+            return True
+        print(f"[tw] {len(newer)} update(s) available:")
+        for app, have, new in newer:
+            print(f"[tw]   {app}: v{have} -> v{new}")
+        if dry_run:
+            return True
+        if not sys.stdin.isatty():
+            print("[tw] No terminal to ask; nothing updated. One at a time: tw -u APP")
+            return True
+        try:
+            answer = input("[tw] Update all? [Y/n]: ").strip().lower()
+        except EOFError:
+            answer = 'n'
+        if answer not in ('', 'y', 'yes'):
+            print("[tw] Nothing updated")
+            return True
+
+        failed = []
+        for i, (app, have, new) in enumerate(newer, 1):
+            print(f"\n[tw] ── {i}/{len(newer)} {app} ──")
+            try:
+                ok = self.update(app)
+            except Exception as e:                  # one app's trouble mustn't stop the others
+                print(f"[tw] [X] {app}: {e}")
+                ok = False
+            if not ok:
+                failed.append(app)
+        print(f"\n[tw] Updated {len(newer) - len(failed)} of {len(newer)}"
+              + (f"; failed: {', '.join(failed)}" if failed else ""))
+        return not failed
+
     def _user_config(self, app_name):
         """{path: bytes} of the app's manifest-listed files in the config dir (not dotfiles)."""
         cfg_dir = self.paths.config_dir.resolve()
@@ -4247,7 +4319,7 @@ def show_help():
     print("\nTag Filtering:")
     cmd_row("+tag",                     "Include tag in filter")
     cmd_row("-tag",                     "Exclude tag from filter")
-    cmd_row("",                         "Applies to: --list, --info")
+    cmd_row("",                         "Applies to: --list, --info, --update (without a name)")
     print("\nCompletion:")
     row("",            "--install-completion",   "Install completion (recommended)")
     row("",            "  bash | zsh | fish",    "")
@@ -4558,14 +4630,21 @@ def main():
             return 1
         return 0 if app_manager.remove(args.remove) else 1
     
-    if args.update:
+    if args.update is not None:
         show_dev_mode_if_needed()
-        # Tag filter applies to update
-        if tag_filter:
-            print(f"[tw] Note: Tag filtering not implemented for --update yet")
-        if not _shared_station_ok(app_manager, 'update', args.update):
+        app = args.update or (app_names[0] if app_names else '')      # tw -u --dry-run APP
+        if not _shared_station_ok(app_manager, 'update', app or 'every app', args.dry_run):
             return 1
-        return 0 if app_manager.update(args.update) else 1
+        if not app:
+            return 0 if app_manager.update_all(tag_filter, args.dry_run) else 1
+        if tag_filter:
+            print("[tw] Note: tags only filter tw -u without a name")
+        if args.dry_run:
+            have, meta = app_manager.manifest.get_version(app), app_manager.registry.get_meta(app)
+            print(f"[tw] DRY RUN: {app}: installed {'v' + have if have else 'no'}, "
+                  f"registry {'v' + meta.get('version', '?') if meta else 'no'}")
+            return 0 if have and meta else 1
+        return 0 if app_manager.update(app) else 1
     
     if args.list:
         show_dev_mode_if_needed()
