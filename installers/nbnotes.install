@@ -13,7 +13,7 @@ set -euo pipefail
 # Takes out tw2nb 1.4's on-exit_tw2nb.py, which did this job before.
 # ============================================================================
 
-VERSION="1.1.1"
+VERSION="1.1.2"
 APPNAME="nbnotes"
 
 RED='\033[0;31m'
