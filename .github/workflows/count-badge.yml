@@ -1,0 +1,76 @@
+# Draws a "tests | 4,043 passed" badge and keeps it on the calling repo's own `badges` branch, as
+# tests-<branch>.svg. For any fleet repo; the last job of its tests workflow:
+#
+#   badge:
+#     needs: tests
+#     if: ${{ !cancelled() && github.event_name == 'push' && github.ref_name == 'main' }}
+#     permissions:
+#       contents: write
+#     uses: linuxcaffe/awesome-taskwarrior/.github/workflows/count-badge.yml@main
+#     with:
+#       result: ${{ needs.tests.result }}
+#       passed: ${{ needs.tests.outputs.passed }}
+#
+# README: https://raw.githubusercontent.com/linuxcaffe/<repo>/badges/tests-main.svg
+name: count badge
+on:
+  workflow_call:
+    inputs:
+      result: {type: string, required: true}      # "success", or anything else for a red badge
+      passed: {type: string, default: ''}         # how many; several numbers are added up
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Draw
+        env:
+          RESULT: ${{ inputs.result }}
+          PASSED: ${{ inputs.passed }}
+        run: |
+          python3 - <<'PY'
+          import os
+          n = sum(int(w) for w in os.environ['PASSED'].split())
+          good = os.environ['RESULT'] == 'success'
+          if good and not n:
+              raise SystemExit('The tests passed, but no count came with them')
+          value, color = (f'{n:,} passed', '#2ea44f') if good else ('failing', '#d1242f')
+          def width(s):       # near enough for 11px Verdana; textLength makes it exact
+              return round(sum(3.9 if c in ' ,.' else 7 for c in s)) + 10
+          a, b = width('tests'), width(value)
+          text = lambda x, w, s: (f'<text x="{x + w / 2}" y="14" textLength="{w - 10}" '
+                                  f'lengthAdjust="spacingAndGlyphs">{s}</text>')
+          open('badge.svg', 'w').write(
+              f'<svg xmlns="http://www.w3.org/2000/svg" width="{a + b}" height="20" role="img" '
+              f'aria-label="tests: {value}"><title>tests: {value}</title>'
+              f'<clipPath id="r"><rect width="{a + b}" height="20" rx="3"/></clipPath>'
+              f'<g clip-path="url(#r)"><rect width="{a}" height="20" fill="#444"/>'
+              f'<rect x="{a}" width="{b}" height="20" fill="{color}"/></g>'
+              f'<g fill="#fff" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">'
+              f'{text(0, a, "tests")}{text(a, b, value)}</g></svg>\n')
+          print('tests:', value)
+          PY
+      - name: Keep it on the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: tests-${{ github.ref_name }}.svg
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          for try in 1 2 3 4 5; do          # another branch's run may be writing its own
+            rm -rf out
+            git clone -q --depth 1 --branch badges "$url" out 2>/dev/null \
+              || { git init -q -b badges out && git -C out remote add origin "$url"; }
+            cp badge.svg "out/$FILE"
+            git -C out add -A
+            git -C out diff --cached --quiet && { echo unchanged; exit 0; }
+            git -C out commit -qm "$FILE"
+            git -C out push -q origin badges && exit 0
+            sleep $((try * 3))
+          done
+          exit 1
