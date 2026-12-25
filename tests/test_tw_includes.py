@@ -74,7 +74,7 @@ def test_symlinked_taskrc_is_edited_in_place(home):
 @pytest.mark.skipif(not shutil.which('task'), reason='task not installed')
 def test_task_starts_after_repair(home):
     top, _ = rc_chain(home, ['include ~/.task/config/daily-email.rc'])
-    env = {'HOME': str(home), 'TASKRC': str(top), 'PATH': '/usr/bin:/bin'}
+    env = {'HOME': str(home), 'TASKRC': str(top), 'PATH': f"{Path(shutil.which('task')).parent}:/usr/bin:/bin"}
     broken = subprocess.run(['task', '_version'], capture_output=True, text=True, env=env)
     assert broken.returncode != 0 and 'Could not read include file' in broken.stderr
     tw.repair_dangling_includes(top)
