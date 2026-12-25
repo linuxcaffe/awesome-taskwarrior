@@ -32,6 +32,20 @@ board. A hook you install runs for the command line, the browser and vit alike. 
 **Which Taskwarrior?** These parts are for Taskwarrior 2 (2.6.2 or later). Several of them rely on its plain-text data
 files. Taskwarrior 3 keeps tasks in a database instead, and isn't supported here.
 
+**Tested in the open.** The parts everything else stands on run their whole test suites on GitHub after every push.
+Click a badge to see the runs:
+
+| | | What's tested |
+|---|---|---|
+| Taskwarrior 2.6 | [![tests](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml/badge.svg?branch=2.6-dev)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) | Taskwarrior's own suite, about 4,000 tests, and a build without a single warning, with gcc and clang |
+| Taskwarrior 2.7, in development | [![tests](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml/badge.svg?branch=2.7-dev)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.7-dev) | the same, and its new recurrence, conversion and sync |
+| gittw | [![tests](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) | the ways you could lose a task: two devices editing the same one, changes in the middle of a sync, interrupted pulls |
+| tw | [![tests](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) | installing, updating and removing, with your own settings kept; contexts, filters and wrappers |
+| tw-web | [![tests](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) | the server, and the pages themselves in a real browser: dragging, editing, swiping |
+
+gittw, tw and tw-web are tested with the released Taskwarrior 2, on Python 3.10 and 3.14. The smaller hooks and scripts
+vary: some have tests of their own, some don't yet.
+
 **Contents:** [Quick install](#quick-install) · [The tw command](#the-tw-command) · [Usage](#usage) ·
 [Directory structure](#directory-structure) · [How it works](#how-it-works) ·
 [Available extensions](#available-extensions) · [For developers](#for-developers)
