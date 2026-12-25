@@ -241,7 +241,7 @@ Run `tw -l` to see the current registry, or browse:
 - [alarms](https://github.com/linuxcaffe/tw-alarms-hook) v0.2.0 — Rings when a task's alarm: says so, on a desktop or an Android phone
 - [daily-email](https://github.com/linuxcaffe/tw-daily-email) v0.1.1 — Send a daily Taskwarrior report by email via msmtp and systemd timer
 - [gamify](https://github.com/linuxcaffe/tw-gamify-hook) v0.2.0 — Scores what you do and what you ignore, with points, ranks and prizes
-- [gittw](https://github.com/linuxcaffe/gittw) v0.14.0 — Shares ~/.task between stations through git, merging by task UUID, with a hook that commits after every change
+- [gittw](https://github.com/linuxcaffe/gittw) v0.14.1 — Syncs your whole ~/.task (tasks, config, hooks, scripts, themes) between stations through git, merging tasks by UUID and field
 - [hledger-add](https://github.com/linuxcaffe/tw-hledger-add-hook) v0.1.3 — Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
 - [nb-plugins](https://github.com/linuxcaffe/nb-plugins) v1.3.1 — Plugins for nb: cal (a calendar), grep, send, and tw (task notes, nb tw); installs them into nb
 - [nbnotes](https://github.com/linuxcaffe/tw-nbnotes-hook) v1.1.1 — Task notes in nb: a bare nb: annotation gets the task its own note, made at once, and a linked note keeps the task's status
