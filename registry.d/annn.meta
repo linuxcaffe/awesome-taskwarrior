@@ -2,7 +2,7 @@
 # Opens a task's annotations in your editor: add, list, label or remove them with short commands
 
 name=annn
-version=0.8.0
+version=0.8.1
 type=wrapper
 description=Opens a task's annotations in your editor: add, list, label or remove them with short commands
 repo=https://github.com/linuxcaffe/annnotate
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/annnotate/master
 files=on-exit_annn.py:hook,annn:script,annn.rc:config,README.md:doc
 tags=annotations, notes, labels, templates, list, edit, wrapper
 
-checksums=62512cbf83dc86481d47d5de78157f91b6771aac121e934c9e6aa1428433670d,f2c6031f33a700ed20e69320c4eae13f53e030a0826c4eb5ae2c9a349368824b,c068f842cb39314d9ec3e2ec2c4cc6ebe85f1edb271a04299261b9a60d6033e8,b7f0bcedb2faf33d5401d96b9b11e9e9dea098796ed42fa9c30b14074b359211
+checksums=abf7df4b8e4b5a443c715bb67c26e47f2149f6af1b437d80731e6e72474253d5,bd1a389a474469cf5c6480839f1817a53f32f5d6a133e2b7f3e26f52f0828252,c068f842cb39314d9ec3e2ec2c4cc6ebe85f1edb271a04299261b9a60d6033e8,409dd07387f82a6176a31dbefd269060abc2d9819765246adf415bcac50a1a82
 
 author=Designed by linuxcaffe, implemented by Claude Sonnet 4.5
 license=MIT
