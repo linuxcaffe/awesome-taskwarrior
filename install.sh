@@ -136,7 +136,7 @@ main() {
     say "  tw -l          what tw can install"
     say "  tw -I <app>    install one"
     say "  tw -h          everything else"
-    say "To update tw itself later, run this installer again."
+    say "To update tw itself later: tw -u tw"
 }
 
 main "$@"

@@ -36,6 +36,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(tw.RegistryManager, 'list_apps', lambda self: sorted(metas))
     monkeypatch.setattr(tw.RegistryManager, 'get_metas', lambda self, names, **k: {n: metas[n] for n in names})
     monkeypatch.setattr(tw.RegistryManager, 'get_meta', lambda self, name: metas.get(name))
+    monkeypatch.setattr(tw, '_fetch', lambda *a, **k: None)      # tw itself: tests/test_tw_update_self.py
     done = []
     monkeypatch.setattr(tw.AppManager, 'update', lambda self, app: done.append(app) or app != world.fails)
     world.fails = None

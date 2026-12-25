@@ -145,7 +145,8 @@ tw -l                       # List available extensions
 tw -l --json                # The same and more, as JSON for programs
 tw -I recurrence-overhaul   # Install an extension
 tw -u recurrence-overhaul   # Update (safe: preflight staging)
-tw -u                       # Update every app with a newer version (asks once)
+tw -u                       # Update tw and every app with a newer version (asks once)
+tw -u tw                    # Update tw itself
 tw -r recurrence-overhaul   # Remove an extension
 tw -R recurrence-overhaul   # Open recurrence-overhaul_README.md
 tw -i recurrence-overhaul   # Show extension info

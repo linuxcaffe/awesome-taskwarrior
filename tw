@@ -16,7 +16,10 @@ Updates in v2.25.0:
   notes, files, tags, README) and this station, as one JSON object, for tw-web's Apps menu. Only
   the JSON goes to stdout, it writes nothing, and offline it lists what's installed
   ("registry": false)
-- Tests: tests/test_tw_list_json.py
+- Added: tw -u tw updates tw itself: it compares with GitHub, asks, checks that the new one runs and
+  swaps it in (it printed install.sh's curl line). tw -u without a name lists tw with the apps. On a
+  shared ~/.task it keeps to tw.update_station, as the apps do
+- Tests: tests/test_tw_list_json.py, tests/test_tw_update_self.py
 
 Updates in v2.24.0:
 - Added: tw -u without a name updates every installed app the registry has a newer version of: it
@@ -1592,13 +1595,22 @@ def _version_key(version):
 
 def _shared_station_ok(app_manager, action, app_name, dry_run=False):
     """tw -I/-u/-r on a shared ~/.task: the update station only (or asked), then pull first.
-    Not for tw itself (it updates by re-running install.sh) or a dry run."""
-    if dry_run or app_name in ('tw', 'awesome-taskwarrior'):
+    Not for a dry run."""
+    if dry_run:
         return True
     if not app_manager.may_change_here(action, app_name):
         return False
     app_manager.pull_shared()
     return True
+
+
+SELF_NAMES = ('tw', 'awesome-taskwarrior')      # what people call tw itself; it's no registry app
+
+
+def _source_version(data):
+    """The VERSION in tw's source (bytes), or None."""
+    m = re.search(rb'^VERSION = "([\d.]+)"', data or b'', re.M)
+    return m.group(1).decode() if m else None
 
 
 class AppManager:
@@ -1909,11 +1921,8 @@ class AppManager:
         file placement, permissions, .taskrc, and manifest tracking.
         Python staging is purely a safety net / preflight download check.
         """
-        if app_name in ('tw', 'awesome-taskwarrior') and not self.manifest.is_installed(app_name):
-            print(f"[tw] tw isn't a registry app, so -u can't update it (this is v{VERSION}).")
-            print(f"[tw] Re-run its installer, then check with tw --version:")
-            print(f"[tw]   curl -fsSL {GITHUB_RAW_BASE}/install.sh | bash")
-            return False
+        if app_name in SELF_NAMES and not self.manifest.is_installed(app_name):
+            return self.update_self()
 
         if not self.manifest.is_installed(app_name):
             print(f"[tw] [!] Not installed: {app_name}")
@@ -2017,6 +2026,71 @@ class AppManager:
                 (newer if _version_key(new) > _version_key(have) else older).append((app, have, new))
         return newer, older
 
+    def newer_self(self):
+        """(this tw's file, its version, GitHub's version, GitHub's source). The version is read from
+        the file: a gittw pull may just have replaced it. The last two are None when unreachable."""
+        own = Path(__file__).absolute()
+        data = _fetch(f"{GITHUB_RAW_BASE}/tw")
+        return own, _source_version(own.read_bytes()) or VERSION, _source_version(data), data
+
+    def _is_checkout(self, own):
+        """tw runs from its git repo, or is a link into one: git updates that."""
+        return self.paths.is_dev_mode or own.is_symlink()
+
+    def update_self(self, dry_run=False):
+        """tw -u tw: replace this tw with GitHub's when that's newer, after asking."""
+        own, have, new, data = self.newer_self()
+        if not new:
+            print("[tw] [X] Couldn't download tw; nothing updated")
+            return False
+        if _version_key(new) <= _version_key(have):
+            print(f"[tw] tw v{have} is up to date" if new == have else
+                  f"[tw] tw v{have} is newer than GitHub's v{new}; left alone")
+            return True
+        print(f"[tw] tw: v{have} -> v{new}")
+        if dry_run:
+            return True
+        if self._is_checkout(own):
+            print(f"[tw] [!] This tw is a git checkout ({_portable(str(own.resolve()))}): update it with git pull")
+            return False
+        if not sys.stdin.isatty():
+            print("[tw] No terminal to ask; nothing updated")
+            return True
+        try:
+            answer = input("[tw] Update tw? [Y/n]: ").strip().lower()
+        except EOFError:
+            answer = 'n'
+        if answer not in ('', 'y', 'yes'):
+            print("[tw] Nothing updated")
+            return True
+        return self._replace_self(own, new, data)
+
+    def _replace_self(self, own, new, data):
+        """Put the downloaded tw in place, once it has shown that it runs (as install.sh does). It's
+        written beside the old one and moved over it, so there's never half a tw."""
+        tmp = own.with_name(f'.tw.download.{os.getpid()}')
+        try:
+            tmp.write_bytes(data)
+            tmp.chmod(0o755)
+            r = subprocess.run([sys.executable, str(tmp), '-v'], capture_output=True, text=True,
+                               timeout=60, stdin=subprocess.DEVNULL)
+            if r.returncode != 0 or f'tw v{new}' not in r.stdout:
+                why = (r.stderr.strip().splitlines() or ['no version'])[-1]
+                print(f"[tw] [X] The downloaded tw doesn't run ({why}); kept the old one")
+                return False
+            os.replace(tmp, own)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"[tw] [X] Couldn't update tw: {e}")
+            return False
+        finally:
+            tmp.unlink(missing_ok=True)
+        readme = _fetch(f"{GITHUB_RAW_BASE}/README.md")
+        if readme:
+            self.paths.docs_dir.mkdir(parents=True, exist_ok=True)
+            (self.paths.docs_dir / 'tw_README.md').write_bytes(readme)
+        print(f"[tw] [+] tw is v{new} now")
+        return True
+
     def update_all(self, tag_filter=None, dry_run=False):
         """tw -u: update every app the registry has a newer version of, after asking once. One that
         fails doesn't stop the rest. True unless one failed or the registry can't be read."""
@@ -2025,6 +2099,11 @@ class AppManager:
             print("[tw] [X] Couldn't read the registry; nothing updated")
             return False
         newer, older = found
+        own = None
+        if not (tag_filter and tag_filter.has_filters()):       # tw itself has no tags
+            own, have, latest, data = self.newer_self()
+            if latest and _version_key(latest) > _version_key(have) and not self._is_checkout(own):
+                newer = list(newer) + [('tw', have, latest)]    # last: the apps go with the tw that's running
         for app, have, new in older:
             print(f"[tw] {app}: v{have} is newer than the registry's v{new}; left alone")
         if not newer:
@@ -2050,7 +2129,7 @@ class AppManager:
         for i, (app, have, new) in enumerate(newer, 1):
             print(f"\n[tw] ── {i}/{len(newer)} {app} ──")
             try:
-                ok = self.update(app)
+                ok = self._replace_self(own, new, data) if app == 'tw' else self.update(app)
             except Exception as e:                  # one app's trouble mustn't stop the others
                 print(f"[tw] [X] {app}: {e}")
                 ok = False
@@ -4698,6 +4777,8 @@ def main():
             return 0 if app_manager.update_all(tag_filter, args.dry_run) else 1
         if tag_filter:
             print("[tw] Note: tags only filter tw -u without a name")
+        if args.dry_run and app in SELF_NAMES:
+            return 0 if app_manager.update_self(dry_run=True) else 1
         if args.dry_run:
             have, meta = app_manager.manifest.get_version(app), app_manager.registry.get_meta(app)
             print(f"[tw] DRY RUN: {app}: installed {'v' + have if have else 'no'}, "

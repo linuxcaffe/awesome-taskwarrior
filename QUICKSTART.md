@@ -39,8 +39,8 @@ tw --update recurrence-overhaul
 # Remove an extension
 tw --remove recurrence-overhaul
 
-# Update tw itself: run the installer again
-curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
+# Update tw itself
+tw --update tw
 
 # Check versions
 tw --version
@@ -94,9 +94,9 @@ Update any extension:
 tw --update recurrence-overhaul
 ```
 
-Update tw itself (it isn't a registry app, so `tw --update tw` doesn't apply): run the installer again:
+Update tw itself (before 2.25.0, run the installer again instead):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
+tw --update tw
 ```
 
 ## Getting Help
