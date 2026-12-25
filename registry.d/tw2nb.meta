@@ -2,7 +2,7 @@
 # Archives finished, logged and deleted tasks to nb, with a running daily journal; a task's own note (nbnotes) is its archive
 
 name=tw2nb
-version=1.5.1
+version=1.5.2
 type=hook
 description=Archives finished, logged and deleted tasks to nb, with a running daily journal; a task's own note (nbnotes) is its archive
 repo=https://github.com/linuxcaffe/tw2nb
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw2nb/main
 files=on-add_tw2nb.py:hook,on-modify_tw2nb.py:hook,tw2nb_lib.py:script,tw2nb-retro:script,tw2nb.rc:config,README.md:doc
 tags=nb, archive, journal, notes, completed, hook
 
-checksums=ffd140a0c4e3eb0508a110fc7d48dc544a4d45aa6bfe6e2039154363700c85fc,6ba42f9a9c2b89ca864422a76f61956c66f7b3268779b9cbaf4b392c5ad2d212,eb8fa4adc7d6c11e31c2629ddbbc863d4f9bdd7b45e0f6ce0407dfd305920165,8e4f4837725594ecf2a734dd388f9da5efe67f40f3d32f2c5d78c2519be526d2,115cc409412fe132f71c4f6403c044128a8a727b8d08c1fdf188250fd2df6cf1,7323db675d0f41390efb5681a8c09ccee11c8982462764121380596fda0edd4e
+checksums=51a779b33c2e27edaa0b8839e25538178173ef3a98707b2d0a17bbcc222aebc6,cca0a707a608372dda80ddd627726575dfe1c035ce60592c5d681758e6af8641,e86f0d142f527d979984130d368f4fe269e25b9fcdc348f28815e7c45cc06b36,c1bbcc688ddea28d701b75253efce9be339a5db8aacbb331b855a5c6a305505d,115cc409412fe132f71c4f6403c044128a8a727b8d08c1fdf188250fd2df6cf1,a62af419a16b7ec770637d6c63378de9b7337d8701fe78179dfbc6bf28b46d0f
 
 author=Designed by linuxcaffe, implemented by Claude Code
 license=MIT
