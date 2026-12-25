@@ -1,0 +1,58 @@
+# Every test, against the released Taskwarrior 2, on the oldest and newest Python. A skipped test fails the run.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Get the Taskwarrior 2 installer
+        run: curl -fsSL --retry 3 https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.6/main/install.sh -o "$RUNNER_TEMP/install.sh"
+      - name: Name the build by its installer
+        id: tw
+        run: echo "sha=$(sha256sum "$RUNNER_TEMP/install.sh" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ~/tw2
+          key: taskwarrior-${{ runner.os }}-${{ runner.arch }}-${{ steps.tw.outputs.sha }}
+      - name: Build Taskwarrior 2
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake g++ uuid-dev libgnutls28-dev
+          TASK_PREFIX="$HOME/tw2" bash "$RUNNER_TEMP/install.sh"
+      - name: Check that it's Taskwarrior 2
+        run: |
+          echo "$HOME/tw2/bin" >> "$GITHUB_PATH"
+          "$HOME/tw2/bin/task" --version | tee /dev/stderr | grep -q '^2\.'
+      - run: python -m pip install -q pytest
+      - name: Test
+        run: |
+          python -m pytest tests -rs --durations=5 --junitxml="$RUNNER_TEMP/results.xml"
+          python - "$RUNNER_TEMP/results.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          s = next(ET.parse(sys.argv[1]).getroot().iter('testsuite'))
+          print(s.get('tests'), 'tests,', s.get('skipped'), 'skipped')
+          sys.exit('Some tests were skipped: every one must run here' if s.get('skipped') != '0' else 0)
+          PY
