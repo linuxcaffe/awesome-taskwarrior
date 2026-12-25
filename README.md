@@ -259,7 +259,7 @@ Run `tw -l` to see the current registry, or browse:
 - [nbnotes](https://github.com/linuxcaffe/tw-nbnotes-hook) v1.1.1 — Task notes in nb: a bare nb: annotation gets the task its own note, made at once, and a linked note keeps the task's status
 - [need-priority](https://github.com/linuxcaffe/tw-need_priority-hook) v0.6.4 — Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match
 - [recurrence-overhaul](https://github.com/linuxcaffe/tw-recurrence_overhaul-hook) v3.3.0 — Replaces Taskwarrior's recurrence with periodic and chained recurrences that carry due, scheduled, wait and until
-- [smart-nag](https://github.com/linuxcaffe/tw-smart-nag-hook) v1.3.3 — Shows nag messages built from conditions you configure
+- [smart-nag](https://github.com/linuxcaffe/tw-smart-nag-hook) v1.3.4 — Shows nag messages built from conditions you configure
 - [stop-started](https://github.com/linuxcaffe/tw-stop-started-hook) v1.1.0 — Stops other active tasks when a new one is started, so one task is active at a time
 - [subtask](https://github.com/linuxcaffe/tw-subtask-hook) v1.2.5 — Turns "- [ ] ..." annotations into real dependent tasks when the parent starts, and ticks them off as the subtasks finish
 - [time-defaults](https://github.com/linuxcaffe/tw-time-defaults-hook) v1.0.2 — Gives date-only due, scheduled, wait and until values a default time of day
