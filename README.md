@@ -3,36 +3,72 @@
 
 # awesome-taskwarrior
 
-A handy shortcut for task (`tw`) that features a shell mode, debug utility,
-and package manager for Taskwarrior extensions.
+**Your whole Taskwarrior: built from parts, the same on every device, and yours.**
+
+```bash
+tw -I recurrence-overhaul     # on the laptop: add a hook
+gittw sync                    # send it, along with your tasks and config
+gittw sync                    # on the phone: there it is, set up the same way
+```
+
+Taskwarrior is a small, sharp tool that people build on. This is a set of parts made to be built together: more
+than thirty hooks, scripts and apps, and `tw`, the command that installs them.
+
+| You want | The part |
+|---|---|
+| A solid engine | [Taskwarrior 2](https://github.com/linuxcaffe/taskwarrior-2.x), maintained: `tw -I taskwarrior` |
+| To make it do more | `tw -I`: [hooks, wrappers and scripts](#available-extensions) for recurrence, subtasks, alarms, time tracking, notes and more |
+| The same setup on every device | [gittw](https://github.com/linuxcaffe/gittw): tasks, config, hooks and scripts, synced through git |
+| Taskwarrior on your phone | [mobilize](https://github.com/linuxcaffe/tw-mobilize): the real thing on Android, working offline |
+| A browser, or a full-screen terminal | [tw-web](https://github.com/linuxcaffe/tw-web); [vit](https://github.com/linuxcaffe/vit) or [tw-tui](https://github.com/linuxcaffe/tw-tui) |
+| To share some tasks with other people | [gittw groups](https://github.com/linuxcaffe/gittw#share-tasks-with-other-people): theirs and yours, and the rest stays private |
+
+**Use one part or all of them.** Start with a single hook if you like, and `tw -r` takes it out again. Your tasks stay in Taskwarrior's own plain-text files, on machines you control.
+
+**Better together.** The parts know about each other. A task you claim with gittw moves to Started on tw-web's Kanban
+board. A hook you install runs for the command line, the browser and vit alike. And because it all lives under
+`~/.task/`, one git repo can hold all of it, history included: a new device is a clone away from being yours.
+
+**Which Taskwarrior?** These parts are for Taskwarrior 2 (2.6.2 or later). Several of them rely on its plain-text data
+files. Taskwarrior 3 keeps tasks in a database instead, and isn't supported here.
+
+**Contents:** [Quick install](#quick-install) · [The tw command](#the-tw-command) · [Usage](#usage) ·
+[Directory structure](#directory-structure) · [How it works](#how-it-works) ·
+[Available extensions](#available-extensions) · [For developers](#for-developers)
 
 ---
 
-## TL;DR
+## Quick install
 
-- Drop-in wrapper for `task` — all task commands pass through transparently
-- Package manager for hooks, scripts, configs, and docs
-- Interactive shell with persistent modifiers and context multiplexing
-- Dot-shortcuts, context shortcuts, file attachments, auto-paging
-- Self-installing, self-updating, self-contained under `~/.task/`
-- Taskwarrior 2.6.2 — not compatible with v3.x
+```bash
+curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
+```
+
+This installs `tw` to `~/.task/scripts/tw`, adds the scripts directory
+to your PATH, and sets up documentation in `~/.task/docs/`.
+
+No Taskwarrior 2 yet? `tw -I taskwarrior` installs it: the `task2` deb on Termux, a build into
+`~/.local` on Linux. If your distribution brought 3.x, it asks before replacing it, and exports your tasks first.
+
+Then pick your parts, for instance `tw -I gittw` and `tw -I tw-web`.
+
+Verify with:
+
+```bash
+tw -v
+```
+View the available options with
+```bash
+tw -h
+```
 
 ---
 
-## Why this exists
+## The tw command
 
-Taskwarrior is powerful out of the box, but extending it means managing hook
-scripts, configuration snippets, documentation, and directory structures by
-hand. Installing someone else's hook usually means reading a README, copying
-files, setting permissions, editing `.taskrc`, and hoping nothing breaks.
-
-`tw` wraps `task` transparently — every command you'd normally give `task` works
-identically — while adding a registry-based package manager, an interactive
-shell, and a growing set of shortcuts that make daily use faster.
-
----
-
-## Features
+`tw` wraps `task`: every command you'd give `task` works the same. It adds a package manager, an interactive shell and
+shortcuts for daily use. Without it, extending Taskwarrior means copying files, setting permissions, editing `.taskrc`
+and hoping nothing breaks.
 
 - **Package manager**
   Install, update, remove, and verify Taskwarrior extensions from a central
@@ -75,31 +111,6 @@ shell, and a growing set of shortcuts that make daily use faster.
 
 ---
 
-## Quick install
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
-```
-
-This installs `tw` to `~/.task/scripts/tw`, adds the scripts directory
-to your PATH, and sets up documentation in `~/.task/docs/`.
-
-No Taskwarrior 2.6.2 yet (or a 3.x your distribution brought)? `tw -I taskwarrior` installs it: the
-`task2` deb on Termux, a build into `~/.local` on Linux, from
-[taskwarrior-2.6](https://github.com/linuxcaffe/taskwarrior-2.6). The web UI: `tw -I tw-web`.
-
-Verify with:
-
-```bash
-tw -v
-```
-View the available options with
-```bash
-tw -h
-```
-
----
-
 ## Usage
 
 ### As a task wrapper
@@ -128,7 +139,7 @@ tw --verify recurrence-overhaul  # Verify checksums
 ### Context shortcuts
 
 ```bash
-tw @                        # List availble contexts
+tw @                        # List available contexts
 tw @ work                   # Switch to work context
 tw @0                       # Context none (clear)
 tw @?                       # Context show (details)
@@ -309,6 +320,6 @@ Extensions are being added to the registry as they reach stable status.
 
 - License: MIT
 - Language: Python
-- Requires: Taskwarrior 2.6.2, Python 3.6+, curl, bash
+- Requires: Taskwarrior 2 (2.6.2 or later), Python 3.6+, curl, bash
 - Optional: ranger (for file attachments), less (for paging)
-- Version: 2.7.0
+- Version: `tw -v` says
