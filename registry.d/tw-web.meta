@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-web/main
 files=README.md:doc
 tags=web,ui,pwa,gui,android,termux,calendar,kanban,agenda
 
-checksums=99c78a49504b3285d34d01ed7e52bb4b5bd9e4de77443403e4fa8d064f5c9d76
+checksums=a1b46fc0733912e24eed7c3d1cbd2af37ceb201b1f9f8dbeb8eaeda0c45b696e
 
 author=linuxcaffe + Claude
 license=MIT
