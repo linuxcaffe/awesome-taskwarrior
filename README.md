@@ -254,7 +254,7 @@ Run `tw -l` to see the current registry, or browse:
 - [daily-email](https://github.com/linuxcaffe/tw-daily-email) v0.1.1 — Send a daily Taskwarrior report by email via msmtp and systemd timer
 - [gamify](https://github.com/linuxcaffe/tw-gamify-hook) v0.2.0 — Scores what you do and what you ignore, with points, ranks and prizes
 - [gittw](https://github.com/linuxcaffe/gittw) v0.14.1 — Syncs your whole ~/.task (tasks, config, hooks, scripts, themes) between stations through git, merging tasks by UUID and field
-- [hledger-add](https://github.com/linuxcaffe/tw-hledger-add-hook) v0.1.3 — Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
+- [hledger-add](https://github.com/linuxcaffe/tw-hledger-add-hook) v0.1.4 — Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
 - [nb-plugins](https://github.com/linuxcaffe/nb-plugins) v1.3.1 — Plugins for nb: cal (a calendar), grep, send, and tw (task notes, nb tw); installs them into nb
 - [nbnotes](https://github.com/linuxcaffe/tw-nbnotes-hook) v1.1.2 — Task notes in nb: a bare nb: annotation gets the task its own note, made at once, and a linked note keeps the task's status
 - [need-priority](https://github.com/linuxcaffe/tw-need_priority-hook) v0.6.5 — Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match

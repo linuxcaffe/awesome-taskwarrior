@@ -2,7 +2,7 @@
 # Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
 
 name=hledger-add
-version=0.1.3
+version=0.1.4
 type=hook
 description=Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
 repo=https://github.com/linuxcaffe/tw-hledger-add-hook
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-hledger-add-hook/master
 files=on-modify_hledger-add.py:hook,hledger-add.rc:config,README.md:doc
 tags=hledger, ledger, accounting, finance, transaction, hook
 
-checksums=f23e48e4eafd7e278ed7dd5f61c801dd1cacdc96ce332fc122a031c38761d38c,c160ffc388fbdf6312b984f4eaf0ef1ff5209c12733687b7d0d3f27844942468,2765157f33f00d19a7d516887c72317943698798c9a8a27ae6767ca3e615708f
+checksums=938a1bb6fb960b82ddc6df82b5cc53723ce4efa7f14e984818f6fa048e3a68a1,c160ffc388fbdf6312b984f4eaf0ef1ff5209c12733687b7d0d3f27844942468,2765157f33f00d19a7d516887c72317943698798c9a8a27ae6767ca3e615708f
 
 author=Designed by linuxcaffe, implemented by Claude Code
 license=MIT
