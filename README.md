@@ -37,13 +37,14 @@ Click a badge to see the runs:
 
 | | | What's tested |
 |---|---|---|
-| Taskwarrior 2.6 | [![tests](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml/badge.svg?branch=2.6-dev)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) | Taskwarrior's own suite, about 4,000 tests, and a build without a single warning, with gcc and clang |
-| Taskwarrior 2.7, in development | [![tests](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml/badge.svg?branch=2.7-dev)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.7-dev) | the same, and its new recurrence, conversion and sync |
-| gittw | [![tests](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) | the ways you could lose a task: two devices editing the same one, changes in the middle of a sync, interrupted pulls |
-| tw | [![tests](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) | installing, updating and removing, with your own settings kept; contexts, filters and wrappers |
-| tw-web | [![tests](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) | the server, and the pages themselves in a real browser: dragging, editing, swiping |
+| Taskwarrior 2.6 | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.6-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) | Taskwarrior's own suite, about 4,000 tests, and a build without a single warning, with gcc and clang |
+| Taskwarrior 2.7, in development | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.7-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.7-dev) | the same, and its new recurrence, conversion and sync |
+| gittw | [![tests](https://raw.githubusercontent.com/linuxcaffe/gittw/badges/tests-main.svg)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) | the ways you could lose a task: two devices editing the same one, changes in the middle of a sync, interrupted pulls |
+| tw | [![tests](https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/badges/tests-main.svg)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) | installing, updating and removing, with your own settings kept; contexts, filters and wrappers |
+| tw-web | [![tests](https://raw.githubusercontent.com/linuxcaffe/tw-web/badges/tests-main.svg)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) | the server, and the pages themselves in a real browser: dragging, editing, swiping |
+| vit | [![tests](https://raw.githubusercontent.com/linuxcaffe/vit/badges/tests-1.3.svg)](https://github.com/linuxcaffe/vit/actions/workflows/tests.yml?query=branch%3A1.3) | whole sessions: each test starts vit in a terminal, types into it, and reads the screen and the tasks |
 
-gittw, tw and tw-web are tested with the released Taskwarrior 2, on Python 3.10 and 3.14. The smaller hooks and scripts
+gittw, tw, tw-web and vit are tested with the released Taskwarrior 2, the first three on Python 3.10 and 3.14. The smaller hooks and scripts
 vary: some have tests of their own, some don't yet.
 
 **Contents:** [Quick install](#quick-install) · [The tw command](#the-tw-command) · [Usage](#usage) ·
@@ -141,6 +142,7 @@ tw 42 done                  # same as: task 42 done
 
 ```bash
 tw -l                       # List available extensions
+tw -l --json                # The same and more, as JSON for programs
 tw -I recurrence-overhaul   # Install an extension
 tw -u recurrence-overhaul   # Update (safe: preflight staging)
 tw -u                       # Update every app with a newer version (asks once)

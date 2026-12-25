@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.24.0
+Version: 2.25.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,13 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.25.0:
+- Added: tw -l --json: what tw -l and tw -i know about every app (status, both versions, station
+  notes, files, tags, README) and this station, as one JSON object, for tw-web's Apps menu. Only
+  the JSON goes to stdout, it writes nothing, and offline it lists what's installed
+  ("registry": false)
+- Tests: tests/test_tw_list_json.py
 
 Updates in v2.24.0:
 - Added: tw -u without a name updates every installed app the registry has a newer version of: it
@@ -332,12 +339,13 @@ import shutil
 import shlex
 import readline
 import uuid
+import contextlib
 import json
 import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.24.0"
+VERSION = "2.25.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1596,10 +1604,11 @@ def _shared_station_ok(app_manager, action, app_name, dry_run=False):
 class AppManager:
     """Manages application installation, removal, and updates"""
     
-    def __init__(self, paths):
+    def __init__(self, paths, normalize=True):
         self.paths = paths
         self.manifest = Manifest(paths.manifest_file)
-        self._normalize_manifest()
+        if normalize:
+            self._normalize_manifest()
         self.registry = RegistryManager(paths)
         self.rc = TaskRC()
 
@@ -2291,6 +2300,47 @@ class AppManager:
             print(f"[tw] Station {station or '(unnamed)'}{kind} runs {where}; ~/.task, and what's "
                   f"installed in it, is shared with the other stations")
     
+    def _readme(self, app_name):
+        """The app's README under ~/.task/docs, or None: <app>_README.md, else one it installed."""
+        own = self.paths.docs_dir / f"{app_name}_README.md"
+        docs = [own] + [Path(f) for f in self.manifest.get_files(app_name)
+                        if Path(f).parent == self.paths.docs_dir and f.endswith('README.md')]
+        return next((_portable(str(f)) for f in docs if f.is_file()), None)
+
+    def list_json(self, tag_filter=None):
+        """What `tw -l` and `tw -i` show, as a dict for programs (tw-web's Apps menu). An app's
+        status: available, installed, update, not-here (installed, not at work on this station)
+        or unlisted (installed, not in the registry). Add keys freely; bump format to change one."""
+        installed = self.manifest.apps()
+        metas = self.registry.get_metas(self.registry.list_apps())
+        apps = []
+        for app in sorted(set(installed) | set(metas)):
+            meta, have = metas.get(app), installed.get(app)
+            tags = meta.get_tags() if meta else []
+            if tag_filter and tag_filter.has_filters() and not tag_filter.matches(tags):
+                continue
+            version = meta.get('version') if meta else None
+            not_here = self.not_here(app) if have else None
+            if not have:
+                status = 'available'
+            elif metas and not meta:
+                status = 'unlisted'
+            elif meta and _version_key(version) > _version_key(have):
+                status = 'update'
+            else:
+                status = 'not-here' if not_here else 'installed'
+            get = meta.get if meta else lambda key: None
+            apps.append({
+                'name': app, 'status': status, 'installed': have, 'version': version,
+                'type': get('type'), 'description': get('description'), 'repo': get('repo'),
+                'tags': tags, 'files': [list(f) for f in meta.get_files()] if meta else [],
+                'notes': [n for n in (not_here, meta and self.not_for_here(meta)) if n],
+                'readme': self._readme(app) if have else None,
+            })
+        return {'format': 1, 'tw': VERSION, 'registry': bool(metas),
+                'station': self._rc_value('gittw.device'), 'platform': self.station_platform(),
+                'update_station': self._rc_value('tw.update_station'), 'apps': apps}
+
     def list_tags(self, app_names=None):
         """List all available tags from registry, optionally filtered by app names
         
@@ -2875,6 +2925,7 @@ Show every application in the registry, marking installed ones and updates.
 Usage:
   tw --list                 List all applications
   tw --list +hook -python   Only those tagged hook and not python
+  tw --list --json          The same and more as one JSON object, for programs (tw-web)
 
 Output Format:
   [tw] [*] app-name (v1.2.0) [hook, python]       installed
@@ -4275,6 +4326,7 @@ def show_help():
     row("",            "--debug[=LEVEL]",        "Enable debug output (1-3)")
     row("",            "--tags [APP ..]",        "List tags (for specific apps)")
     row("-l +tag -tag","--list +tag -tag",       "Filter applications by tag")
+    row("-l --json",   "--list --json",          "List them as JSON, for programs")
     row("-i",          "--info",                 "Show info for all available apps")
     row("-i APP APP",  "--info APP APP",         "Show info for specific apps")
     row("-i +hook",    "--info +hook",           "Show info matching tag filter")
@@ -4586,6 +4638,13 @@ def main():
             print("[tw] tw-tui not found. Install with: tw -I tw-tui")
             return 1
         return subprocess.call([str(tui)] + remaining)
+
+    if args.list and '--json' in remaining:
+        tags = [a for a in remaining if a != '--json' and a.startswith(('+', '-'))]
+        with contextlib.redirect_stdout(sys.stderr):      # tw's own messages: stdout is the JSON
+            listing = AppManager(paths, normalize=False).list_json(TagFilter(tags) if tags else None)
+        print(json.dumps(listing, ensure_ascii=False))
+        return 0
 
     # Package management commands
     app_manager = AppManager(paths)
