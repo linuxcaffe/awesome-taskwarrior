@@ -162,6 +162,9 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   ~10 ms. The usual imports: `pathlib` 10–17 ms (use `os.path`; `os` is already loaded), `subprocess`
   4–6, `json` 2. So: import inside the function or branch that needs it, after any early return, and
   load a big shared module on first use (recurrence-overhaul `fd43756`: on-exit 59 → 40 ms per read).
+  An on-modify hook that only cares about some changes can tell from the raw line and hand the task back
+  before importing even `json`: a quote inside a value is escaped, so `"start":` can only be a key
+  (timelog, deps-mgmt, tw2nb; 2026-12-25). The fleet's hooks were slimmed then: a modify 786 → 549 ms.
   `lib/tw_hook_lib.py` imports `pathlib` and `subprocess` at the top, so inlining it pays for both.
   One dispatcher process for all hooks (twpm, taskpirate) was considered and not adopted:
   `tw:docs/tw-super-hooks-plan.md`.
@@ -308,5 +311,3 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - §9 test layout.
 - deps-mgmt 0.3.0, annn 0.7.1, hledger-add 0.1.3, subtask 1.2.5: through make-awesome, then `tw -u` (the installed copies predate them).
 - deps-mgmt: its cascade writes from inside on-modify are lost (review: `tw:docs/deps-mgmt-review.md`).
-- §5 top-level imports: the on-launch and on-exit hooks are slimmed (2026-12-25; subtask, tod and recurrence
-  reconcile, the rest act on changes); on-add and on-modify hooks aren't yet.
