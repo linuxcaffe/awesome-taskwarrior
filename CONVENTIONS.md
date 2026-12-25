@@ -308,5 +308,5 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - §9 test layout.
 - deps-mgmt 0.3.0, annn 0.7.1, hledger-add 0.1.3, subtask 1.2.5: through make-awesome, then `tw -u` (the installed copies predate them).
 - deps-mgmt: its cascade writes from inside on-modify are lost (review: `tw:docs/deps-mgmt-review.md`).
-- §5 on-exit on reads: annn, gittw, nbnotes, need-priority, subtask and tod not yet sorted into "acts on
-  changes" (early return) or "reconciles" (keeps running), nor checked for top-level imports.
+- §5 top-level imports: the on-launch and on-exit hooks are slimmed (2026-12-25; subtask, tod and recurrence
+  reconcile, the rest act on changes); on-add and on-modify hooks aren't yet.
