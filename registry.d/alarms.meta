@@ -2,7 +2,7 @@
 # Rings when a task's alarm: says so, on a desktop or an Android phone
 
 name=alarms
-version=0.2.0
+version=0.2.1
 type=hook
 description=Rings when a task's alarm: says so, on a desktop or an Android phone
 repo=https://github.com/linuxcaffe/tw-alarms-hook
@@ -11,7 +11,7 @@ files=on-add_zz-alarms.py:hook,on-modify_zz-alarms.py:hook,on-exit_zz-alarms.py:
 included=alarm.rc
 tags=alarm, reminder, notification, clock, android, fossify, hook
 
-checksums=db7ac93ef4674dff7f4d0b702fbe481b22b0b4e30f36432b119ef0355b2b0ef3,70f380b46df5966165fccfc7fece649cd0d51ce24f7a9e1c7d9f6fc80255e523,52806959c7726a8b7feb6f9fc4aea7c4de4efc4d22e1a7b9e85f41602f69424e,af60303a59a0878ac5c3bbe6a428605f3eef3541c4252d00cb2521ba89474dc1,bac20c96ae8c799e2a273f5fa457bc58052056bf85274d312d4c46967591b7fa,fe560e5eafeae0d63687b2e9b5f48e5199cc1558d04eea3634d4f40c8e91a068
+checksums=db7ac93ef4674dff7f4d0b702fbe481b22b0b4e30f36432b119ef0355b2b0ef3,70f380b46df5966165fccfc7fece649cd0d51ce24f7a9e1c7d9f6fc80255e523,52806959c7726a8b7feb6f9fc4aea7c4de4efc4d22e1a7b9e85f41602f69424e,6150428b62f3a57c9eab366698ce0b20702692a1826902008c2243d6dd669ce1,bac20c96ae8c799e2a273f5fa457bc58052056bf85274d312d4c46967591b7fa,4cac549778ea087913c32335a4ab88854e4df7653213a32588771f7a265b8891
 
 author=Designed by linuxcaffe, coded by claude
 license=MIT

@@ -11,7 +11,7 @@ set -euo pipefail
 # ~/.task, which stations share. Also registers the alarms command with tw.
 # ============================================================================
 
-VERSION="0.2.0"
+VERSION="0.2.1"
 APPNAME="alarms"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-alarms-hook/main"
 
