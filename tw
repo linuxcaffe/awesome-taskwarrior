@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.25.0
+Version: 2.25.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,11 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.25.1:
+- Fixed: on Python 3.12 and newer, installing or updating an app could print a DeprecationWarning
+  about utcnow() (the date in the manifest); the date itself is written as before
+- Tests: a deprecated call in tw now fails them on GitHub
 
 Updates in v2.25.0:
 - Added: tw -l --json: what tw -l and tw -i know about every app (status, both versions, station
@@ -336,7 +341,7 @@ import subprocess
 import argparse
 from typing import NamedTuple
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import shutil
 import shlex
@@ -348,7 +353,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.25.0"
+VERSION = "2.25.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1463,7 +1468,7 @@ class Manifest:
             'version': version,
             'file': file_path,
             'checksum': checksum,
-            'date': datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+            'date': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         }
         self.entries.append(entry)
         self._save()

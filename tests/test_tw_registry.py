@@ -318,6 +318,8 @@ def test_help_topics_keep_their_indentation():
 # nb-plugins, nbnotes and mobilize said "Checksum mismatch" until it was caught. tw checks each file
 # it downloads (base_url) against checksums=, in files= order. Where the app's repo is checked out
 # in ~/dev (the one whose .meta matches name=), its files must match. Apps not here are skipped.
+# :doc entries are left out: tw doesn't check them, nor does the pre-push guard (lib/fleet-pre-push),
+# so a README can be corrected without publishing the app again.
 
 def _app_repo(name):
     for meta in (Path.home() / 'dev').glob(f'*/{name}.meta'):
@@ -334,10 +336,12 @@ def test_registry_checksums_match_the_app_repos_here():
         repo = _app_repo(f.get('name') or meta.stem)
         if repo is None or not f.get('checksums'):
             continue
-        files = [e.split(':')[0] for e in f.get('files', '').split(',') if e]
+        files = [e.split(':') for e in f.get('files', '').split(',') if e]
         sums = [s.strip() for s in f['checksums'].split(',')]
-        for name, want in zip(files, sums):
+        for (name, *rest), want in zip(files, sums):
             path = repo / name
+            if rest[:1] == ['doc']:
+                continue
             if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() != want:
                 stale.append(f'{meta.stem}: {name}')
     assert not stale, ("checksums= doesn't match the file tw will download; fix the app's .meta "

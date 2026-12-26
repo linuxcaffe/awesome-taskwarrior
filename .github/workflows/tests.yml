@@ -52,7 +52,7 @@ jobs:
       - name: Test
         id: test
         run: |
-          python -m pytest tests -rs --durations=5 --junitxml="$RUNNER_TEMP/results.xml"
+          python -m pytest tests -W error::DeprecationWarning -rs --durations=5 --junitxml="$RUNNER_TEMP/results.xml"
           python - "$RUNNER_TEMP/results.xml" <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           s = next(ET.parse(sys.argv[1]).getroot().iter('testsuite'))
