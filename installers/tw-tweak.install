@@ -6,7 +6,7 @@
 # ============================================================================
 set -euo pipefail
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 APPNAME="tw-tweak"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main"
 
@@ -111,6 +111,7 @@ remove() {
     tw_msg "Removing tw-tweak..."
     for f in "${SCRIPTS[@]}"; do rm -f "$SCRIPTS_DIR/$f"; done
     rm -f "$DOCS_DIR/tw-tweak_README.md"
+    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/tw-tweak/tab"     # the tab used last
     if [ -f "$MANIFEST_FILE" ]; then
         sed -i.bak "/^$APPNAME|/d" "$MANIFEST_FILE"
     fi
