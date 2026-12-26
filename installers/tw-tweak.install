@@ -6,7 +6,7 @@
 # ============================================================================
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 APPNAME="tw-tweak"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main"
 
@@ -20,11 +20,12 @@ WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
 INCLUDED_RC="${CONFIG_DIR}/included.rc"
 
 SCRIPTS=(tw-tweak tweak-urgency tweak-themes tweak-hooks tweak-reports theme-wrap.py
-         tw_tui.py tw_app.py tweak_urgency.py tweak_themes.py tweak_hooks.py tweak_reports.py)
+         tw_tui.py tw_app.py tweak_urgency.py tweak_themes.py tweak_hooks.py tweak_reports.py
+         tweak_contexts.py)
 
 # keyword|script|description|type. "report", not "reports": that is a command of task's own.
 WRAPPERS=(
-    "tweak|tw-tweak|tw-tweak: adjust Taskwarrior, a tab each for urgency, themes, hooks and reports (tw tweak hooks)|command"
+    "tweak|tw-tweak|tw-tweak: adjust Taskwarrior, a tab each for urgency, themes, hooks, reports and contexts (tw tweak hooks)|command"
     "theme|tweak-themes|tw-tweak: preview and select color themes, a theme per report|command"
     "urgency|tweak-urgency|tw-tweak: see and set urgency coefficients (tw urgency projects)|command"
     "hooks|tweak-hooks|tw-tweak: hooks, scripts and rc includes on and off, and a page per app: info, readme, config|command"
