@@ -311,3 +311,19 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
 - §9 test layout.
 - deps-mgmt 0.3.0, annn 0.7.1, hledger-add 0.1.3, subtask 1.2.5: through make-awesome, then `tw -u` (the installed copies predate them).
 - deps-mgmt: its cascade writes from inside on-modify are lost (review: `tw:docs/deps-mgmt-review.md`).
+
+## 12. The data files: ff4 and JSON lines
+
+Taskwarrior 2.7 can write `pending.data` and `completed.data` as JSON lines (`data.format=json`; "FF5" for short).
+ff4 stays the default, and the only format 2.6 writes. *Decided 2026-12-26.*
+
+- **Every fleet app goes on working with ff4.** An update may add support for JSON lines, or features that 2.7 makes
+  possible; it may not take anything from someone on 2.6 or on ff4. What needs 2.7 says so and stands aside.
+- **Most apps never notice.** `task export` and the JSON that hooks get and give are the same in both formats. Go
+  through `task` unless there's a reason not to: speed, watching for changes, or history from git.
+- **An app that reads the files reads both formats, line by line.** One file may hold both: 2.7 adds a JSON line to
+  an ff4 file, a task that JSON can't hold exactly stays ff4, and 2.6 writes a JSON file back as ff4. Never decide by
+  the setting or by the first line. Count the lines that can't be read and say so. `undo.data` and `backlog.data`
+  are ff4 always.
+- **Changes go through `task`,** so hooks, `undo` and locking work. gittw is the one app that writes the files.
+- **Tests of an app that reads the files** cover ff4, JSON lines, and both in one file.
