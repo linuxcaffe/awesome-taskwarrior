@@ -6,7 +6,7 @@
 # ============================================================================
 set -euo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 APPNAME="tw-tweak"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main"
 
@@ -24,6 +24,7 @@ SCRIPTS=(tw-tweak tweak-urgency tweak-themes tweak-hooks tweak-reports theme-wra
 
 # keyword|script|description|type. "report", not "reports": that is a command of task's own.
 WRAPPERS=(
+    "tweak|tw-tweak|tw-tweak: adjust Taskwarrior, a tab each for urgency, themes, hooks and reports (tw tweak hooks)|command"
     "theme|tweak-themes|tw-tweak: preview and select color themes, a theme per report|command"
     "urgency|tweak-urgency|tw-tweak: see and set urgency coefficients (tw urgency projects)|command"
     "hooks|tweak-hooks|tw-tweak: hooks, scripts and rc includes on and off, and a page per app: info, readme, config|command"
@@ -97,7 +98,7 @@ install() {
         echo "$line" >> "$WRAPPERS_FILE"
     done
 
-    tw_success "Installed tw-tweak v$VERSION: tw-tweak, or tw urgency, tw theme, tw hooks, tw report"
+    tw_success "Installed tw-tweak v$VERSION: tw tweak, or straight to a tab: tw urgency, tw theme, tw hooks, tw report"
     for f in urgency-tweaker theme-select hook-ctrl; do
         if grep -q "^$f|" "$MANIFEST_FILE"; then
             tw_msg "tw-tweak replaces $f, and has your settings from it. To remove it: tw -r $f"
