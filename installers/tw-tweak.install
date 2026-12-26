@@ -6,7 +6,7 @@
 # ============================================================================
 set -euo pipefail
 
-VERSION="1.4.0"
+VERSION="1.5.0"
 APPNAME="tw-tweak"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-tweak/main"
 
