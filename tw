@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.25.1
+Version: 2.26.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,14 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.26.0:
+- Added: a pre-exec wrapper can have task read another rc file for that one command: it writes
+  TASKRC=/path to the file $TW_PRE_EXEC_OUT. theme-switch gives a report its own theme that way,
+  instead of rewriting the shared themes.rc around each command, where two at once could leave the
+  wrong theme. Offered only to reports and other commands that only show something: what `tw config`
+  or `tw context` writes must reach the real file
+- Tests: tests/test_tw_pre_exec_taskrc.py
 
 Updates in v2.25.1:
 - Fixed: on Python 3.12 and newer, installing or updating an app could print a DeprecationWarning
@@ -353,7 +361,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.25.1"
+VERSION = "2.26.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -760,6 +768,13 @@ TASK_COMMANDS = frozenset("""
 """.split())
 
 
+def only_shows(kind, name):
+    """Whether a command (as command_of has it) reads and prints, and never writes the taskrc."""
+    return kind == 'report' or (name or '').split('.')[0] in (
+        'burndown', 'calendar', 'colors', 'columns', 'commands', 'ghistory', 'history', 'information',
+        'projects', 'reports', 'stats', 'summary', 'tags', 'timesheet', 'udas')
+
+
 def _is_task_command(arg, minimum=2):
     """True when task would read arg as a command: a 2.6.2 command or an abbreviation of one
     (abbreviation.minimum, default 2), ambiguous or not."""
@@ -830,6 +845,8 @@ class WrapperManager:
                    then runs: task list
                    then calls theme-wrap.py (TW_PRE_EXEC_PHASE=post)
         Scripts receive TW_PRE_EXEC_PHASE, TW_REPORT, TW_PRE_EXEC_SESSION env vars.
+        For a command that only shows something, pre also gets TW_PRE_EXEC_OUT, an empty file: with
+        TASKRC=/path written to it, task reads that rc file, this once.
         Multiple pre-exec wrappers run in registration order (post runs in reverse).
         If any pre-exec script exits non-zero, task is aborted.
 
@@ -841,6 +858,7 @@ class WrapperManager:
     
     def __init__(self):
         self._wrappers = None  # Lazy load
+        self.task_env = None   # task's environment, when a pre-exec wrapper changed it
     
     @property
     def wrappers(self):
@@ -1047,9 +1065,20 @@ class WrapperManager:
         env['TW_TASK_ARGS']        = json.dumps(task_args)
         return env
 
-    def run_pre_exec(self, task_args, session_id, report=''):
+    @staticmethod
+    def _read_out(path):
+        """The TASKRC a pre-exec script asked for in its TW_PRE_EXEC_OUT, or None."""
+        try:
+            lines = Path(path).read_text().splitlines()
+        except (OSError, UnicodeDecodeError):
+            return None
+        rc = next((l[len('TASKRC='):] for l in reversed(lines) if l.startswith('TASKRC=')), None)
+        return rc if rc and os.path.isfile(rc) else None
+
+    def run_pre_exec(self, task_args, session_id, report='', shows=False):
         """Call all pre-exec wrappers with TW_PRE_EXEC_PHASE=pre. report is the report task will
-        run (alias, abbreviation and default.command resolved), '' for anything else.
+        run (alias, abbreviation and default.command resolved), '' for anything else. With shows
+        (the command only shows something) they may choose task's rc file: see task_env.
 
         Returns list of resolved script paths that ran successfully (for post-exec),
         or None if any script exits non-zero (signals task should be aborted).
@@ -1064,7 +1093,21 @@ class WrapperManager:
                 debug(f"WrapperManager: pre-exec script not found: {w['script']}", 1)
                 continue
             env = self._phase_env('pre', task_args, session_id, report)
-            result = subprocess.run([script_path], env=env, check=False)
+            env.pop('TW_PRE_EXEC_OUT', None)
+            env.update({'TASKRC': self.task_env['TASKRC']} if self.task_env else {})
+            out = None
+            if shows:
+                fd, out = tempfile.mkstemp(prefix='tw-pre-exec-')
+                os.close(fd)
+                env['TW_PRE_EXEC_OUT'] = out
+            try:
+                result = subprocess.run([script_path], env=env, check=False)
+                taskrc = self._read_out(out) if out else None
+            finally:
+                if out:
+                    os.unlink(out)
+            if taskrc:
+                self.task_env = dict(os.environ, TASKRC=taskrc)
             if result.returncode != 0:
                 debug(f"WrapperManager: pre-exec aborted by {w['script']} (rc={result.returncode})", 1)
                 return None
@@ -1119,7 +1162,7 @@ class WrapperManager:
                 print(f"[tw] filter '{f['script']}' not found (PATH, ~/.task/scripts) or switched off: skipped",
                       file=sys.stderr)
         if not resolved:
-            return run_task(task_args).returncode
+            return run_task(task_args, env=self.task_env).returncode
 
         if debug_wrapper:
             chain = ' | '.join([f"task {' '.join(task_args)}"] + resolved)
@@ -1152,7 +1195,7 @@ class WrapperManager:
             stdin = p.stdout
         sink = procs[0].stdin
 
-        task_proc = subprocess.Popen(['task'] + list(task_args), executable=task_bin, stdout=write_fd,
+        task_proc = subprocess.Popen(['task'] + list(task_args), executable=task_bin, stdout=write_fd, env=self.task_env,
                                      stderr=write_fd if _same_file(1, 2) else None)
         os.close(write_fd)
 
@@ -3815,7 +3858,7 @@ def pass_through_to_task(args, debug_wrapper=False):
 
     ran_pre_exec = []
     if wrapper_mgr.get_pre_exec():
-        ran_pre_exec = wrapper_mgr.run_pre_exec(args, session_id, report)
+        ran_pre_exec = wrapper_mgr.run_pre_exec(args, session_id, report, shows=only_shows(kind, name))
         if ran_pre_exec is None:
             return 1  # a pre-exec script signalled abort
 
@@ -3824,7 +3867,7 @@ def pass_through_to_task(args, debug_wrapper=False):
         if report and wrapper_mgr.get_filters() and _filters_wanted(args):
             return wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report)
 
-        return run_task(args).returncode
+        return run_task(args, env=wrapper_mgr.task_env).returncode
 
     except Exception as e:
         print(f"[tw] Error executing task: {e}")
