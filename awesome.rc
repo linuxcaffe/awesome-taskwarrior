@@ -300,6 +300,16 @@ status      = testing
 envar_ready = yes
 tw_web      = yes      # an output filter, never prompts; tw-web doesn't use tw's filters
 
+[taskopen]
+path        = ~/dev/taskopen
+type        = wrapper
+timing      = no
+debug       = no       # Nim; the pipeline's stages are for Python and shell
+status      = testing
+envar_ready = yes
+skip_testing = yes     # its suite is make test: run it before a release
+tw_web      = no       # opens things from a terminal; tw-web has its own launchers
+
 [events]
 path        = ~/dev/tw-events
 type        = wrapper
