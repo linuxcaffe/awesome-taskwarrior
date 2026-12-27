@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# HANDCRAFTED
+# make-awesome.py must not regenerate this: it builds a binary per station, never overwrites
+# taskopen.rc, and its man pages come from doc/man.
+set -euo pipefail
+
+VERSION="2.1.0"
+APPNAME="taskopen"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/taskopen/master"
+
+tw_msg() { echo "[tw] $*"; }
+tw_success() { echo "[tw] [OK] $*"; }
+tw_error() { echo "[tw] [FAIL] $*" >&2; }
+
+TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
+SCRIPTS_DIR="${TASK_DIR}/scripts"
+CONFIG_DIR="${TASK_DIR}/config"
+DOCS_DIR="${TASK_DIR}/docs"
+MAN_DIR="${DOCS_DIR}/man"
+MANIFEST_FILE="${CONFIG_DIR}/.tw_manifest"
+WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+BUILD="$SCRIPTS_DIR/taskopen-build"
+RULES="$CONFIG_DIR/taskopen.rc"
+PAGE1="$MAN_DIR/man1/taskopen.1"
+PAGE5="$MAN_DIR/man5/taskopenrc.5"
+README="$DOCS_DIR/taskopen_README.md"
+
+# place SRC DEST: from beside this installer (tw -I checked it), else downloaded
+place() {
+    mkdir -p "$(dirname "$2")"
+    if [[ -f $SCRIPT_DIR/$1 ]]; then cp "$SCRIPT_DIR/$1" "$2"
+    else curl -fsSL "$BASE_URL/$1" -o "$2" || { tw_error "Failed to download $1"; return 1; }; fi
+}
+
+# Drop the lines of FILE that start with PREFIX
+drop() {
+    [[ -f $1 ]] || return 0
+    grep -v "^$2|" "$1" > "$1.tmp" || true
+    mv "$1.tmp" "$1"
+}
+
+install() {
+    tw_msg "Installing ${APPNAME} v${VERSION}..."
+    mkdir -p "$SCRIPTS_DIR" "$CONFIG_DIR" "$DOCS_DIR"
+    local f owner ts first
+    # Man pages keep their names: one another app installed stops the install
+    for f in "$PAGE1" "$PAGE5"; do
+        owner=$(awk -F'|' -v f="$f" -v t="~${f#"$HOME"}" -v a="$APPNAME" \
+                '($3 == f || $3 == t) && $1 != a {print $1; exit}' "$MANIFEST_FILE" 2>/dev/null || true)
+        if [[ -n $owner ]]; then tw_error "$f belongs to $owner; not overwriting it"; return 1; fi
+    done
+
+    place taskopen-build "$BUILD"
+    chmod +x "$BUILD"
+    if [[ -f $RULES ]]; then tw_msg "Kept your taskopen.rc"; else place taskopen.rc "$RULES"; fi
+    place doc/man/taskopen.1 "$PAGE1"
+    place doc/man/taskopenrc.5 "$PAGE5"
+    place README.md "$README"
+
+    drop "$MANIFEST_FILE" "$APPNAME"
+    ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    for f in "$BUILD" "$RULES" "$PAGE1" "$PAGE5" "$README"; do
+        echo "$APPNAME|$VERSION|$f||$ts" >> "$MANIFEST_FILE"
+    done
+    drop "$WRAPPERS_FILE" open
+    echo "open|taskopen|taskopen: act on a task's annotations (tw 42 open), or choose from everything that fits (tw 42 open any)|command" >> "$WRAPPERS_FILE"
+
+    tw_success "Installed ${APPNAME} v${VERSION}"
+    "$BUILD" || tw_msg "taskopen itself isn't built yet: run taskopen-build when that's sorted out"
+
+    first=$(command -v taskopen || true)
+    if [[ -n $first && $first != "$HOME/.local/bin/taskopen" ]]; then
+        tw_msg "NOTE: 'taskopen' runs $first (earlier on PATH); remove it to use this one"
+    fi
+    for f in "${XDG_CONFIG_HOME:-$HOME/.config}/taskopen/taskopenrc" ${TASKOPENRC:+"$TASKOPENRC"}; do
+        [[ -f $f ]] && tw_msg "NOTE: taskopen reads your $f instead of $RULES"
+    done
+    tw_msg "Run: tw 42 open    Rules: $RULES    Manual: man taskopen, man taskopenrc"
+    man -w taskopenrc >/dev/null 2>&1 ||
+        tw_msg "NOTE: man looks in $MAN_DIR once MANPATH has it: export MANPATH=\"\$MANPATH:\$HOME/.task/docs/man\""
+    tw_msg "Another station: run taskopen-build there"
+}
+
+remove() {
+    tw_msg "Removing ${APPNAME}..."
+    drop "$WRAPPERS_FILE" open
+    rm -f "$BUILD" "$PAGE1" "$PAGE5" "$README"
+    drop "$MANIFEST_FILE" "$APPNAME"
+    rmdir "$MAN_DIR/man1" "$MAN_DIR/man5" "$MAN_DIR" 2>/dev/null || true
+    tw_success "Removed ${APPNAME}"
+    tw_msg "Your taskopen.rc stays in $CONFIG_DIR, and taskopen itself in ~/.local/bin"
+}
+
+case "${1:-install}" in
+    install)          install ;;
+    remove|uninstall) remove ;;
+    *) echo "Usage: $0 {install|remove}"; exit 1 ;;
+esac

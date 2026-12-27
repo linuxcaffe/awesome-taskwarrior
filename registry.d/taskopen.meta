@@ -1,0 +1,21 @@
+# taskopen.meta
+# Acts on a task's annotations: opens its links and files, shows nb notes and hledger transactions, or runs a rule of your own
+
+name=taskopen
+version=2.1.0
+type=wrapper
+description=Acts on a task's annotations (tw 42 open): opens links and files, shows nb notes and hledger transactions, or runs a rule of your own
+repo=https://github.com/linuxcaffe/taskopen
+base_url=https://raw.githubusercontent.com/linuxcaffe/taskopen/master
+files=taskopen-build:script,taskopen.rc:config,doc/man/taskopen.1:doc,doc/man/taskopenrc.5:doc,README.md:doc
+tags=annotations, links, files, open, nb, hledger, rules, wrapper
+
+checksums=8becb068d22e38489f0ee70b94f668c2edd020db8c36d9ce75abf6fe55932707,32b339752237fd727151e2cebcb1596fec12f4504670eec59a7035f8c7c0d2d7,339f963b9f99c4ef72ddbc5d901c379b78f74fa99d93607e3ad61cd854920b75,b4eb680d0d793a45934b896b8b37958fdb6716b66019c2c0e5fd582c8fd0c113,48283d62fa0554b97a5f713f731e964e256437a14c9c6c83eec356ff1b81db42
+
+author=Johannes Schlatow (taskopen); fork by linuxcaffe + Claude
+license=GPL-2.0
+requires_taskwarrior=2.6.0
+
+wrapper.1.keyword=open
+wrapper.1.script=taskopen
+wrapper.1.type=command
