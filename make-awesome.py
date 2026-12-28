@@ -18,7 +18,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.25.0
+Version: 4.26.0
 """
 
 import ast
@@ -33,7 +33,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.25.0"
+VERSION = "4.26.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -2823,6 +2823,88 @@ def cmd_stdhelp(args) -> int:
 # PUSH (Git + Registry)
 # ============================================================================
 
+def _commits_behind(path: Path):
+    """Fetch path's upstream and return the commits it has that HEAD doesn't, as "sha subject" lines.
+
+    [] when level or ahead, or with no upstream branch (the push reports that itself).
+    None when it couldn't fetch (offline)."""
+    if _git(path, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').returncode != 0:
+        return []
+    try:
+        # a plain fetch uses the branch's own remote
+        fetched = subprocess.run(['git', 'fetch', '-q'], cwd=path, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None
+    if fetched.returncode != 0:
+        return None
+    return _git(path, 'log', '--format=%h %s', 'HEAD..@{u}').stdout.splitlines()
+
+
+def pull_first(dry_run: bool = False) -> bool:
+    """Before a publish changes anything: bring in commits GitHub has and this clone doesn't (4.26.0).
+
+    True to go on. A clean tree is offered `git pull --rebase`; uncommitted edits, a "no" or a failed
+    rebase stop the run with the repo as it was (2026-12-28: a PR merged on GitHub, then timelog 2.2.3
+    committed without it; only the push noticed, leaving diverged branches)."""
+    here = Path('.')
+    behind = _commits_behind(here)
+    if behind is None:
+        warn("Can't reach the remote to look for new commits: going on (a push would fail safely)")
+        return True
+    if not behind:
+        return True
+
+    n = f"{len(behind)} commit{'s' if len(behind) != 1 else ''}"
+    warn(f"GitHub has {n} you don't have:")
+    for line in behind[:10]:
+        print(f"    {line}")
+    if len(behind) > 10:
+        print(f"    ... and {len(behind) - 10} more")
+
+    dirty = _git(here, 'status', '--porcelain', '--untracked-files=no').stdout.strip()
+    if dry_run:
+        msg("[dry-run] would stop: you have uncommitted edits" if dirty
+            else "[dry-run] would offer to pull them in first (git pull --rebase)")
+        print()
+        return True
+    if dirty:
+        error("Stopped before changing anything: you have uncommitted edits. Either\n"
+              "    commit them, then: git pull --rebase\n"
+              "    or set them aside and put them back in one go: git pull --rebase --autostash\n"
+              "  and run this again")
+        return False
+
+    try:
+        reply = input("Pull them in first (git pull --rebase)? [Y/n]: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        reply = 'n'
+    if reply not in ('', 'y', 'yes'):
+        error("Stopped before changing anything: GitHub would refuse the push. When ready: git pull --rebase")
+        return False
+
+    rebased = _git(here, 'rebase', '@{u}')            # already fetched: the rest of git pull --rebase
+    if rebased.returncode == 0:
+        success(f"Pulled in {n}")
+        print()
+        return True
+    clashes = _git(here, 'diff', '--name-only', '--diff-filter=U').stdout.split('\n')
+    clashes = [c for c in clashes if c]
+    if clashes:
+        aborted = _git(here, 'rebase', '--abort')
+        error(f"Your commits and GitHub's both change: {', '.join(clashes)}")
+        if aborted.returncode != 0:
+            error(f"git rebase --abort failed too: {aborted.stderr.strip()}\n  Look at: git status")
+            return False
+    else:
+        print(rebased.stderr.rstrip(), file=sys.stderr)
+        if _git(here, 'rev-parse', '-q', '--verify', 'REBASE_HEAD').returncode == 0:
+            _git(here, 'rebase', '--abort')
+    error("Stopped: nothing published, and your repo is as it was. Run git pull --rebase, sort it out, "
+          "then run this again")
+    return False
+
+
 def push_project_repo(commit_msg: str) -> bool:
     """Show status, confirm, git add/commit/push the project repo."""
     try:
@@ -4366,8 +4448,18 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
         if not pushable and sums_stale:
             pushable = [f"(checksums stale: {next(path.glob('*.meta')).name})"]
 
+        # 4.26.0: a repo GitHub is ahead of can't be pushed, and its .meta is old news for the registry.
+        # Only fetched where there's work, so a clean fleet stays quick.
+        stale = [] if pushable else _registry_stale(path)
+        behind = _commits_behind(path) if pushable or stale else []
+        if behind is None:
+            warn(f"  [{name}]  can't reach the remote to look for new commits: going on")
+        elif behind:
+            warn(f"  BEHIND  [{name}]  GitHub has {len(behind)} commit(s) you don't have")
+            results.append((name, 'BEHIND', f"{len(behind)} new on GitHub: git pull --rebase in {path}"))
+            continue
+
         if not pushable:
-            stale = _registry_stale(path)
             if stale:                            # committed and pushed, never got to the registry
                 note = 'registry copy stale: ' + ', '.join(stale)
                 if dry_run:
@@ -4451,7 +4543,7 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
         else:
             error(f"  {name}: {status}{note_str}")
 
-    failed = [r for r in results if r[1] == 'FAIL']
+    failed = [r for r in results if r[1] == 'FAIL' or (r[1] == 'BEHIND' and not dry_run)]
 
     # Sync registry.d in awesome-taskwarrior for all successfully pushed apps
     pushed = [app for app, status, _ in results if status in ('OK', 'SYNC')]
@@ -4956,6 +5048,12 @@ def main():
         return 1
 
     # -------------------------------------------------------------------------
+
+    # A publish starts from what GitHub has (4.26.0), before any stage changes a file.
+    # --fleet --push looks at each repo itself.
+    if (args.commit_message or args.push is not None) and not fleet_flags:
+        if not pull_first(args.dry_run):
+            return 1
 
     if args.commit_message:
         return cmd_pipeline(args.commit_message, args)

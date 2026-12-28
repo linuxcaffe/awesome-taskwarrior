@@ -243,6 +243,10 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   repo's hooks show their output, and after the registry push make-awesome fetches every `files=` entry
   at the pushed SHA and fails red if a code entry isn't what the registry says. `--dry-run` works on every
   stage and the full pipeline (4.14.0) and, on `--push`, lists what changed since the registry's checksums.
+- **Behind GitHub** (make-awesome 4.26.0). After merging a PR on GitHub, just run make-awesome: `--push` and
+  the full pipeline fetch first and, before any stage changes a file, list the commits you don't have and
+  offer `git pull --rebase`. Uncommitted edits, a "no" or a conflict stop the run with the repo as it was.
+  `--fleet --push` skips such a repo, names it as `BEHIND` and ends red.
 - **The pre-push guard** (`lib/fleet-pre-push`, make-awesome 4.22.0). Linked into each app repo's
   `.git/hooks/pre-push` by `--push`, `--fleet --push` and `--fleet --hooks`. It refuses a plain push to the
   `base_url` branch that leaves a code entry the registry lists different from the registry's checksum,
