@@ -331,3 +331,27 @@ ff4 stays the default, and the only format 2.6 writes. *Decided 2026-12-26.*
   are ff4 always.
 - **Changes go through `task`,** so hooks, `undo` and locking work. gittw is the one app that writes the files.
 - **Tests of an app that reads the files** cover ff4, JSON lines, and both in one file.
+
+## 13. Auto: filling an attribute from rules
+
+Some on-add hooks fill an attribute of a new task from rules in their config: need-priority (`priority`), gittw
+(`group`). What a rule means is written once, in `lib/tw_auto.py`, so it's the same everywhere (2026-12-28; before,
+two copies had drifted apart):
+
+```ini
+group.dev.auto = project:tw, desc.has:gittw, +dev
+```
+
+- **`<something>.<value>.auto = term, term`:** any one term is enough, and the first value that matches wins.
+- **Terms:** `+tag`; `project:x` (x and x.anything, not xy; also `proj:`, `pro:`); `project.is:x`; `project.has:x`;
+  `desc.has:text`. These run on a task that isn't saved yet, so they aren't Taskwarrior filters.
+- **Only on add, and only an empty attribute.** A value the user typed always stays.
+- **The hook declares, `auto` matches.** A hook says which attribute, rule keys and files, and optionally the allowed
+  values and a default (`AUTO = dict(…)`, see the lib's docstring). When to skip a task and what to print stay its own.
+- **For on-add hooks of this one kind.** Values worked out from the task itself (time-defaults, agenda, wikitags) don't
+  belong here.
+- **Each hook carries a copy,** between `# >>> tw_auto.py >>>` and `# <<< tw_auto.py <<<`, so it works alone. Edit
+  only the lib. `make-awesome.py --libs` refreshes the copies in an app, and the pipeline does it before the tests, so
+  a change reaches users with each app's next release. `--fleet --libs --dry-run` lists the old copies; a plain
+  `--push` only warns, since it runs no tests. A new hook starts with the two marker lines and `--libs`.
+- **Order:** hooks run in filename order. One that adds tags or a project goes first (`on-add_aa-wikitags.py`).

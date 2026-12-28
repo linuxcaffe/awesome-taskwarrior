@@ -3,6 +3,7 @@
 make-awesome.py - Complete development-to-deployment pipeline for awesome-taskwarrior
 
 This tool provides a full workflow from development through deployment:
+- --libs:     Refresh the copies of lib/*.py that hooks carry (tw_auto.py)
 - --debug:    Enhance with debug infrastructure (tw --debug=2 compatible)
 - --testing:  Run the tests in test/ and tests/ (scripts test-*.py|sh, pytest test_*.py)
 - --timing:   Inject TW_TIMING timing block (tw --timing compatible)
@@ -12,13 +13,13 @@ This tool provides a full workflow from development through deployment:
 - --push:     Git commit/push + registry update
 - --index:    Regenerate registry.d/index.json (fleet mode)
 
-Pipeline order: debug → testing → timing → stdhelp → meta → install → push
+Pipeline order: libs → debug → testing → timing → stdhelp → meta → install → push
 
 Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.26.0
+Version: 4.27.0
 """
 
 import ast
@@ -33,7 +34,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.26.0"
+VERSION = "4.27.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -651,6 +652,77 @@ def cmd_debug(args, add: bool = True) -> int:
     
     # Success if we processed files OR all files were already enhanced
     return 0 if (processed > 0 or skipped > 0) else 1
+
+
+# ============================================================================
+# LIBS: the copies of lib/*.py that hooks carry
+# ============================================================================
+
+# A hook that uses a shared lib carries a copy of it between two marker lines, so it works alone and an
+# update of the lib reaches it with the app's own release (4.27.0; CONVENTIONS section 13).
+_LIB_BLOCK = re.compile(r'^# >>> (?P<lib>\w+\.py) >>>.*\n(?:.*\n)*?# <<< (?P=lib) <<<$', re.M)
+_LIB_MARK = re.compile(r'^# (?:>>>|<<<) \w+\.py (?:>>>|<<<)', re.M)
+
+
+def lib_body(name: str) -> str:
+    """lib/<name> as a hook carries it: without its docstring. ValueError when there's no such lib."""
+    path = SCRIPT_DIR / 'lib' / name
+    if not path.is_file():
+        raise ValueError(f"no {name} in {path.parent}")
+    text = path.read_text()
+    first = ast.parse(text).body[0]
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+        text = '\n'.join(text.split('\n')[first.end_lineno:])
+    return text.strip('\n') + '\n'
+
+
+def refresh_libs(text: str) -> str:
+    """text with every lib copy in it as lib/ has it now. ValueError: an unknown lib, or a marker
+    without its other half."""
+    if len(_LIB_MARK.findall(text)) != 2 * len(_LIB_BLOCK.findall(text)):
+        raise ValueError("a lib marker without its other half")
+    return _LIB_BLOCK.sub(lambda m: (f"# >>> {m['lib']} >>> a copy: edit awesome-taskwarrior/lib/{m['lib']}, "
+                                     f"then make-awesome.py --libs\n{lib_body(m['lib'])}# <<< {m['lib']} <<<"), text)
+
+
+def stale_libs(path: Path = Path('.')) -> list:
+    """[(file, its text with fresh copies or None, what's wrong)]: the files in path whose copy isn't lib/'s."""
+    out = []
+    for f in sorted(path.iterdir()):
+        if not f.is_file() or f.suffix not in ('', '.py') or f.name == 'make-awesome.py':
+            continue
+        try:
+            text = f.read_text()
+        except (UnicodeDecodeError, OSError):
+            continue
+        if not _LIB_MARK.search(text):
+            continue
+        try:
+            new = refresh_libs(text)
+        except ValueError as e:
+            out.append((f, None, str(e)))
+            continue
+        if new != text:
+            out.append((f, new, 'an old copy of a shared lib'))
+    return out
+
+
+def cmd_libs(args) -> int:
+    """Refresh the lib copies in this app's files. --dry-run only names the old ones."""
+    dry_run = getattr(args, 'dry_run', False)
+    stale = stale_libs()
+    for f, new, why in stale:
+        if new is None:
+            error(f"{f}: {why}")
+        elif dry_run:
+            warn(f"[dry-run] would refresh {f}: {why}")
+        else:
+            with open(f, 'w') as out:                    # in place: keeps its mode
+                out.write(new)
+            success(f"Lib copy refreshed: {f}")
+    if not stale:
+        msg("Libs: every copy is current (or there are none)")
+    return 1 if any(new is None for _, new, _ in stale) else 0
 
 
 # ============================================================================
@@ -3349,6 +3421,10 @@ def cmd_push(args, commit_msg: str = None) -> int:
     if getattr(args, 'dry_run', False):
         return _push_dry_run(project_name)
 
+    # Only named here: --push runs no tests, so a refreshed copy would go out untested
+    for f, _, why in stale_libs():
+        warn(f"{f}: {why}. make-awesome.py --libs refreshes it; then test")
+
     # The registry's checksums must be the files' that get pushed (4.16.2: a plain --push
     # copied a .meta still holding the last release's checksums)
     recalculate_meta_checksums(Path('.'))
@@ -3665,6 +3741,7 @@ def cmd_pipeline(commit_msg: str, args=None) -> int:
     # Stages: (name, gated)  — stubs are not gated so pipeline continues
     stages = [
         ('Gitignore', False),  # non-gated: copies template or flags gaps
+        ('Libs',     True),    # before the tests, so they run against the fresh copy (4.27.0)
         ('Debug',    True),
         ('Testing',  True),    # a failing test stops the release (4.24.0); no tests only warns
         ('Timing',   True),
@@ -3689,6 +3766,8 @@ def cmd_pipeline(commit_msg: str, args=None) -> int:
 
         if name == 'Gitignore':
             rc = cmd_gitignore(args)
+        elif name == 'Libs':
+            rc = cmd_libs(args)
         elif name == 'Debug':
             if app and not app['debug']:
                 msg(f"Debug: nothing added (debug = no for {app['name']} in awesome.rc)")
@@ -3852,6 +3931,8 @@ def cmd_fleet_status(apps) -> int:
             flags.append(f"timing:[{'T' if has_timing else ' '}]")
         if app['debug']:
             flags.append(f"debug:[{'D' if has_debug else ' '}]")
+        if stale_libs(path):
+            flags.append('libs:[old]')
         flags.append(cs_str)
         flags.append(f"env:[{'✓' if app['envar_ready'] else ' '}]")
         if app['skip_testing']:
@@ -4817,6 +4898,7 @@ def cmd_fleet(args) -> int:
     if not apps:
         return 1
 
+    do_libs      = getattr(args, 'libs',      False)
     do_timing    = getattr(args, 'timing',    False)
     do_debug     = getattr(args, 'debug',     False)
     do_testing   = getattr(args, 'testing',   False)
@@ -4839,7 +4921,7 @@ def cmd_fleet(args) -> int:
     if ipush_msg is not None and push_msg is None:
         push_msg = ipush_msg
 
-    any_stage = any([do_timing, do_debug, do_testing, do_envar, do_gitignore])
+    any_stage = any([do_libs, do_timing, do_debug, do_testing, do_envar, do_gitignore])
 
     # Sub-commands: query / list / discover / add / remove (no stage ops)
     if do_hooks:
@@ -4875,6 +4957,7 @@ def cmd_fleet(args) -> int:
     stage_flags = [
         ('envar',     do_envar,     cmd_envar,     lambda a: True,          False),
         ('gitignore', do_gitignore, cmd_gitignore, lambda a: True,          False),
+        ('libs',      do_libs,      cmd_libs,      lambda a: True,          True),
         ('timing',    do_timing,    cmd_timing,    lambda a: a['timing'],   True),
         ('debug',     do_debug,     cmd_debug,     lambda a: a['debug'],    True),
         ('testing',   do_testing,   cmd_testing,   lambda a: not a['skip_testing'], True),
@@ -4949,7 +5032,7 @@ def cmd_fleet(args) -> int:
 # Main
 # ============================================================================
 
-PIPELINE_ORDER = ['gitignore', 'debug', 'testing', 'timing', 'envar', 'stdhelp', 'meta', 'install', 'push']
+PIPELINE_ORDER = ['gitignore', 'libs', 'debug', 'testing', 'timing', 'envar', 'stdhelp', 'meta', 'install', 'push']
 
 
 def main():
@@ -4968,6 +5051,9 @@ def main():
                        help='Commit message — runs full pipeline')
     parser.add_argument('--gitignore', action='store_true',
                        help='Ensure fleet-standard .gitignore is present')
+    parser.add_argument('--libs', action='store_true',
+                       help='Refresh the copies of lib/*.py that hooks carry; with --fleet: in every app '
+                            '(--dry-run lists the old ones)')
     parser.add_argument('--debug', action='store_true',
                        help='Debug enhancement')
     parser.add_argument('--testing', action='store_true',
@@ -5030,7 +5116,7 @@ def main():
     fleet_flags   = (args.fleet or args.list is not None or args.add or args.remove
                      or args.query is not None or args.discover or args.grep
                      or args.ipush is not None or args.index)
-    pipeline_flags = (args.commit_message or args.gitignore or args.debug or args.testing
+    pipeline_flags = (args.commit_message or args.gitignore or args.libs or args.debug or args.testing
                       or args.timing or args.envar or args.stdhelp or args.meta
                       or args.install or args.push is not None)
 
@@ -5086,6 +5172,8 @@ def main():
     for step in steps:
         if step == 'gitignore':
             rc = cmd_gitignore(args)
+        elif step == 'libs':
+            rc = cmd_libs(args)
         elif step == 'debug':
             rc = cmd_debug(args)
         elif step == 'testing':
