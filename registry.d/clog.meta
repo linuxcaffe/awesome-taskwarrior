@@ -2,15 +2,15 @@
 # Colors the words that matter in Taskwarrior reports, on top of your theme, by regex rules per report
 
 name=clog
-version=1.5.0
+version=1.5.1
 type=wrapper
 description=Colors the words that matter in Taskwarrior reports, on top of your theme, by regex rules per report; and log files (tail -f x.log | clog)
 repo=https://github.com/linuxcaffe/clog
 base_url=https://raw.githubusercontent.com/linuxcaffe/clog/main
-files=tw-clog:script,clog-build:script,clog.rc:config,clog.rules:config,README.md:doc
+files=tw-clog:script,clog-build:script,clog.rc:config,clog.rules:config,doc/man/clog.1:doc,doc/man/clog.rules.5:doc,README.md:doc
 tags=color, reports, filter, regex, logs, wrapper
 
-checksums=16946137d22ebd1f8703b49b2af189d2bff82482cf6edfbaf5111ebdbe07373e,2a1594ebe385a4f547ab2e038712cf96d2db80642bf80d6b91064e12999b4d6b,c235ed16628df8a6ef27b025e27bca0324d052a9961158a76e86258eb8543bcf,177c2aee628b478677dba9e7819b586fed39d26d02c3473b0d9372a7a5abcf93,1f705a6ddf6a64fe599d314ae243db628d203c04744f337724dd580de97b281a
+checksums=16946137d22ebd1f8703b49b2af189d2bff82482cf6edfbaf5111ebdbe07373e,2a1594ebe385a4f547ab2e038712cf96d2db80642bf80d6b91064e12999b4d6b,c235ed16628df8a6ef27b025e27bca0324d052a9961158a76e86258eb8543bcf,177c2aee628b478677dba9e7819b586fed39d26d02c3473b0d9372a7a5abcf93,34142125f298299e34ea1b3ad9020b6ddbd5a3baeae4e05cc176d63a8b95db9a,8415a43b7af1f205a78dd98976ba843df3a83a8bc4d68be284d0ef7f13879918,1129fa5687de764ce9dc159ad5091f53a1d441ee2037b30c0753d03b04b46c09
 
 author=Paul Beckingham, Federico Hernandez; fork by linuxcaffe + Claude
 license=MIT

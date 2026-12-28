@@ -4,7 +4,7 @@
 # overwrites clog.rc or clog.rules.
 set -euo pipefail
 
-VERSION="1.5.0"
+VERSION="1.5.1"
 APPNAME="clog"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/clog/main"
 
@@ -16,11 +16,14 @@ TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
 SCRIPTS_DIR="${TASK_DIR}/scripts"
 CONFIG_DIR="${TASK_DIR}/config"
 DOCS_DIR="${TASK_DIR}/docs"
+MAN_DIR="${DOCS_DIR}/man"
 MANIFEST_FILE="${CONFIG_DIR}/.tw_manifest"
 WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
 
 SCRIPTS=(tw-clog clog-build)
 CONFIGS=(clog.rc clog.rules)
+PAGE1="$MAN_DIR/man1/clog.1"
+PAGE5="$MAN_DIR/man5/clog.rules.5"
 
 fetch() { curl -fsSL "$BASE_URL/$1" -o "$2" || { tw_error "Failed to download $1"; return 1; }; }
 
@@ -33,8 +36,14 @@ drop() {
 
 install() {
     tw_msg "Installing ${APPNAME} v${VERSION}..."
-    mkdir -p "$SCRIPTS_DIR" "$CONFIG_DIR" "$DOCS_DIR"
-    local f ts
+    mkdir -p "$SCRIPTS_DIR" "$CONFIG_DIR" "$MAN_DIR/man1" "$MAN_DIR/man5"
+    local f ts owner
+    # Man pages keep their names: one another app installed stops the install
+    for f in "$PAGE1" "$PAGE5"; do
+        owner=$(awk -F'|' -v f="$f" -v t="~${f#"$HOME"}" -v a="$APPNAME" \
+                '($3 == f || $3 == t) && $1 != a {print $1; exit}' "$MANIFEST_FILE" 2>/dev/null || true)
+        if [[ -n $owner ]]; then tw_error "$f belongs to $owner; not overwriting it"; return 1; fi
+    done
     for f in "${SCRIPTS[@]}"; do
         fetch "$f" "$SCRIPTS_DIR/$f"
         chmod +x "$SCRIPTS_DIR/$f"
@@ -42,11 +51,13 @@ install() {
     for f in "${CONFIGS[@]}"; do
         if [[ -f $CONFIG_DIR/$f ]]; then tw_msg "Kept your $f"; else fetch "$f" "$CONFIG_DIR/$f"; fi
     done
+    fetch doc/man/clog.1 "$PAGE1"
+    fetch doc/man/clog.rules.5 "$PAGE5"
     fetch README.md "$DOCS_DIR/clog_README.md" || true
 
     drop "$MANIFEST_FILE" "$APPNAME"
     ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    for f in "${SCRIPTS[@]/#/$SCRIPTS_DIR/}" "${CONFIGS[@]/#/$CONFIG_DIR/}" "$DOCS_DIR/clog_README.md"; do
+    for f in "${SCRIPTS[@]/#/$SCRIPTS_DIR/}" "${CONFIGS[@]/#/$CONFIG_DIR/}" "$PAGE1" "$PAGE5" "$DOCS_DIR/clog_README.md"; do
         [[ -f $f ]] && echo "$APPNAME|$VERSION|$f||$ts" >> "$MANIFEST_FILE"
     done
     if ! grep -q "^clog|" "$WRAPPERS_FILE" 2>/dev/null; then
@@ -57,7 +68,7 @@ install() {
     tw_success "Installed ${APPNAME} v${VERSION}"
     # The filter passes reports through until clog is there, so a failed build breaks nothing
     "$SCRIPTS_DIR/clog-build" || tw_msg "clog itself isn't built yet: run clog-build when that's sorted out"
-    tw_msg "Rules: $CONFIG_DIR/clog.rules (the examples are commented out). Another station: run clog-build there"
+    tw_msg "Rules: $CONFIG_DIR/clog.rules (the examples are commented out). Manual: man clog.rules, man clog. Another station: run clog-build there"
 }
 
 remove() {
@@ -66,7 +77,8 @@ remove() {
     drop "$WRAPPERS_FILE" clog
     local f
     for f in "${SCRIPTS[@]}"; do rm -f "$SCRIPTS_DIR/$f"; done
-    rm -f "$DOCS_DIR/clog_README.md"
+    rm -f "$PAGE1" "$PAGE5" "$DOCS_DIR/clog_README.md"
+    rmdir "$MAN_DIR/man1" "$MAN_DIR/man5" "$MAN_DIR" 2>/dev/null || true
     drop "$MANIFEST_FILE" "$APPNAME"
     tw_success "Removed ${APPNAME}"
     tw_msg "Your clog.rc and clog.rules stay in $CONFIG_DIR, and clog itself in ~/.local/bin"
