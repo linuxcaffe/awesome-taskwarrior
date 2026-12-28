@@ -166,6 +166,9 @@ tw @+ work                  # Add work to context multiplexing set
 tw @- morning               # Remove morning from cmx set
 ```
 
+Sharing `~/.task` between devices with gittw? Each one keeps its own set: with a `local.rc` included from `.taskrc`,
+the set and its filters go in `~/.task/config/cmx.rc`, which isn't synced.
+
 ### Dot-shortcuts
 
 ```bash

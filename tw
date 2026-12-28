@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.26.1
+Version: 2.27.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,16 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.27.0:
+- Changed: on a station with a local.rc, the cmx set and its filters (cmx.contexts, context.cmx*) are kept
+  in ~/.task/config/cmx.rc, which local.rc includes, not in the .taskrc gittw shares: tod's filter changed
+  there at every time block, on every station, and a place filter would have said where you are. Keys
+  still in .taskrc move at tw's next start, and .gitignore gets config/cmx.rc. context= stays in .taskrc,
+  or plain `task context none` couldn't clear it. Without a local.rc nothing changes
+- Added: a set switched on at another station gets its filter here at tw's next start; when a context in it
+  isn't defined here, tw says so (it filtered nothing, silently)
+- Tests: tests/test_tw_cmx_station.py
 
 Updates in v2.26.1:
 - Fixed: tw --verify reported a script or hook as missing when the app keeps it in a subfolder of its
@@ -365,7 +375,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.26.1"
+VERSION = "2.27.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -549,8 +559,11 @@ class TaskRC:
     Reads ~/.taskrc and follows include directives recursively so that
     context definitions in tod.rc, recurrence.rc, etc. are all visible.
     
-    Writes go ONLY to ~/.taskrc (the primary file). Keys defined in
-    included files are readable but not written there.
+    Writes go to ~/.taskrc (the primary file). Keys defined in included files are
+    readable but not written there, except tw's own cmx keys (is_station_key): on a
+    station with a local.rc they are kept in config/cmx.rc, which local.rc includes.
+    .taskrc is shared between stations there, and a set's filter follows this
+    station's clock (tod) and place (geo).
     
     Usage:
         rc = TaskRC()
@@ -568,6 +581,19 @@ class TaskRC:
         self._primary_lines = [] # raw lines from the primary file only (for writing)
         self._seen = set()       # files already read: a circular include is read once
         self._loaded = False
+        self.local_rc = None     # the station's own local.rc, when the primary file includes one
+    
+    @staticmethod
+    def is_station_key(key):
+        """tw's own cmx keys: the set and the filters made from it. Not context=, which task itself
+        writes to the primary file: `task context none` can't clear it from an included one."""
+        return key == 'cmx.contexts' or key.startswith(('context.cmx.', 'context.cmx:'))
+    
+    @property
+    def station_rc(self):
+        """config/cmx.rc beside the station's local.rc; None without one."""
+        self._load()
+        return self.local_rc and self.local_rc.parent / 'config' / 'cmx.rc'
     
     def _load(self):
         if self._loaded:
@@ -602,6 +628,8 @@ class TaskRC:
             if m:
                 target = _include_target(m.group(2), Path(path))
                 if target:
+                    if primary and target.name == 'local.rc':
+                        self.local_rc = target.resolve()
                     self._read_file(target, primary=False)
                 continue
             
@@ -628,8 +656,14 @@ class TaskRC:
         - Empty-string values blank the value but keep the line (key=).
         - drop(key) → True removes that key's line (keys in updates are never dropped).
         - A symlinked rc file stays a symlink: the file it points to is rewritten.
+        - On a station with a local.rc, the cmx keys go to config/cmx.rc and leave the primary file.
         """
         self._load()
+        if self.station_rc:
+            self._set_station_keys({k: v for k, v in updates.items() if self.is_station_key(k)}, drop)
+            updates = {k: v for k, v in updates.items() if not self.is_station_key(k)}
+            also = drop
+            drop = lambda key: self.is_station_key(key) or bool(also and also(key))
         
         remaining = dict(updates)  # keys still to handle
         new_lines = []
@@ -658,24 +692,70 @@ class TaskRC:
                 at -= 1
         new_lines[at:at] = [f"{key}={value}\n" for key, value in remaining.items()]
         
-        # Write atomically via a temp file next to the real file (through a symlink, not over it)
-        target = self.TASKRC_PATH.resolve()
+        if new_lines != self._primary_lines:
+            self._replace(self.TASKRC_PATH.resolve(), new_lines)    # through a symlink, not over it
+            self._primary_lines = new_lines
+        self._data.update(updates)
+        for key in dropped:
+            if not (self.station_rc and self.is_station_key(key)):  # those live on in cmx.rc
+                self._data.pop(key, None)
+    
+    def _set_station_keys(self, updates, drop=None):
+        """Write the cmx keys to config/cmx.rc, with any still in the primary file, and see that
+        local.rc includes it. The file comes before the include: task stops at a missing one."""
+        now = {k: v for k, v in self._data.items() if self.is_station_key(k)}
+        keys = {k: v for k, v in now.items() if k in updates or not (drop and drop(k))}
+        keys.update(updates)
+        path = self.station_rc
+        lines = ["# tw's cmx set and its filters, this station's own: written by tw, not synced\n",
+                 *(f"{k}={v}\n" for k, v in keys.items())]
+        try:
+            old = path.read_text() if path.is_file() else None
+            if old is None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                self._ignore_in_git('config/cmx.rc')
+            if old != ''.join(lines):
+                self._replace(path, lines)
+            local = self.local_rc.read_text()
+            includes = (_INCLUDE_RE.match(_strip_comment(l).strip()) for l in local.splitlines())
+            targets = [_include_target(m.group(2), self.local_rc) for m in includes if m]
+            if not any(t and t.resolve() == path.resolve() for t in targets):
+                home = str(Path.home()) + os.sep
+                shown = '~/' + str(path)[len(home):] if str(path).startswith(home) else str(path)
+                gap = '' if not local or local.endswith('\n') else '\n'
+                self._replace(self.local_rc, [local, gap, "\n# tw's cmx set (tw @+), written by tw\n",
+                                              f"include {shown}\n"])
+        except OSError as e:
+            print(f"[tw] Error writing {path.name}: {e}", file=sys.stderr)
+            raise
+        for key in now:
+            if key not in keys:
+                self._data.pop(key, None)
+        self._data.update(keys)
+    
+    def _ignore_in_git(self, name):
+        """gittw keeps ~/.task in git: have its .gitignore list name, when there is a .gitignore."""
+        ignore = self.local_rc.parent / '.gitignore'
+        if ignore.is_file():
+            text = ignore.read_text()
+            if name not in text.splitlines():
+                gap = '' if not text or text.endswith('\n') else '\n'
+                self._replace(ignore, [text, gap, f"\n# tw's cmx set and filters: each station's own\n{name}\n"])
+    
+    @staticmethod
+    def _replace(target, lines):
+        """Write lines to target atomically, by a temp file beside it that keeps its mode."""
         tmp = target.with_name(target.name + '.tw.tmp')
         try:
             with open(tmp, 'w') as f:
-                f.writelines(new_lines)
+                f.writelines(lines)
             try:
                 shutil.copymode(target, tmp)
             except OSError:
                 pass
             tmp.replace(target)
-            # Update in-memory state
-            self._primary_lines = new_lines
-            self._data.update(updates)
-            for key in dropped:
-                self._data.pop(key, None)
         except OSError as e:
-            print(f"[tw] Error writing .taskrc: {e}", file=sys.stderr)
+            print(f"[tw] Error writing {target.name}: {e}", file=sys.stderr)
             tmp.unlink(missing_ok=True)
             raise
 
@@ -3271,7 +3351,11 @@ class Cmx:
 
     @property
     def saved(self):
-        """The set in cmx.contexts, active or paused."""
+        """The set, active or paused: the active context's name says it (another station can have
+        chosen it: context= is shared, cmx.contexts is each station's own), else cmx.contexts."""
+        ctx = self.rc.get('context')
+        if ctx.startswith('cmx:'):
+            return [c.strip() for c in ctx[len('cmx:'):].split(',') if c.strip()]
         return [c.strip() for c in self.rc.get('cmx.contexts').split(',') if c.strip()]
 
     @property
@@ -3398,6 +3482,28 @@ class Cmx:
                 if self.rc.get(key):
                     updates[key] = self.combined(self.saved, kind)
         self.rc.set_keys(updates)
+
+    def settle(self):
+        """Give this station its own copy of the cmx keys, at every start: take them out of a shared
+        .taskrc, and make the filter of an active set that came from another station."""
+        rc = self.rc
+        if not rc.station_rc:
+            return
+        try:
+            shared = any(rc.is_station_key(_strip_comment(l).partition('=')[0].strip())
+                         for l in rc._primary_lines if '=' in _strip_comment(l))
+            if shared:
+                rc.set_keys({})
+            ctx = rc.get('context')
+            if ctx.startswith('cmx:') and not (rc.get(f'context.{ctx}.read') or rc.get(f'context.{ctx}.write')):
+                missing = [n for n in self.saved if not self.defined(n)]
+                if missing:
+                    print(f"[tw] cmx: the active set {','.join(self.saved)} filters nothing here: context "
+                          f"{', '.join(repr(n) for n in missing)} isn't defined on this station", file=sys.stderr)
+                else:
+                    self.activate(self.saved, silent=True)
+        except OSError:
+            return                              # said by TaskRC; never break normal tw operation
 
     def rebuild_if_stale(self):
         """Rebuild the saved set's filters when CMX_STALE_MARKER exists, then remove the marker.
@@ -4540,7 +4646,9 @@ def show_help():
 def main():
     """Main entry point"""
     # Rebuild the cmx filters if a context definition was changed elsewhere (no marker: no-op)
-    Cmx().rebuild_if_stale()
+    cmx = Cmx()
+    cmx.settle()
+    cmx.rebuild_if_stale()
 
     # Debug support via TW_DEBUG_WRAPPER environment variable
     # Set TW_DEBUG_WRAPPER=1 to see argument parsing flow
