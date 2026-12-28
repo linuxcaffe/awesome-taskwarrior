@@ -1,16 +1,16 @@
 # wikitags.meta
-# Lets you write :tags: inline in the description when adding a task, the same as +tags
+# Lets you write :tags: inline in the description when adding a task, the same as +tags, or as emoji of your choice; moji finds an emoji by name
 
 name=wikitags
-version=1.1.1
+version=1.2.0
 type=hook
-description=Lets you write :tags: inline in the description when adding a task, the same as +tags
+description=Lets you write :tags: inline in the description when adding a task, the same as +tags, or as emoji of your choice; moji finds an emoji by name
 repo=https://github.com/linuxcaffe/tw-wikitags-hook
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-wikitags-hook/master
-files=on-add_aa-wikitags.py:hook,check_wikitags.sh:script,README.md:doc
-tags=wiki, tags, hook
+files=on-add_aa-wikitags.py:hook,wikitags.rc:config,moji:script,check_wikitags.sh:script,README.md:doc
+tags=wiki, tags, emoji, hook
 
-checksums=eb6716cd8ae54865527199b257014d358686d1863a021cdddb9d8a869560b43c,688f5e701942e62b5dba063b9192cf6662c73a01ee936f9a1169ccd883c4fc7d,41cf12f77447487ba5e66cc3b2632aae3391c23fd5d6e71252ac2759851e1862
+checksums=a279734d0572bd35b0ac8c91f0b06ab35bcebf75b47593007155840aad750bea,35ba3fe9f705de0676c5bc913bbcc1c7a77d857d691ce1bca6c656121ae77fe6,5656532417d572516a1b11085e9b8745f1ed76c97d6deef6e390d6f3ca84f517,688f5e701942e62b5dba063b9192cf6662c73a01ee936f9a1169ccd883c4fc7d,2e87049a32b80f379e3b088fb33c195862c8d09248fbb8b491745200acb4160d
 
 author=linuxcaffe
 license=MIT
