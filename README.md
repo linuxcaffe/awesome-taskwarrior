@@ -307,7 +307,7 @@ Run `tw -l` to see the current registry, or browse:
 - [matrix-taskbot](https://github.com/linuxcaffe/tw-matrix-bot) v0.2.0 — Matrix bot for Taskwarrior: query and add tasks from any Matrix client
 - [powerline-taskwarrior](https://github.com/linuxcaffe/powerline-taskwarrior) v2.0.2 — Powerline segments for Taskwarrior: context, active task, next task, pending count
 - [resched](https://github.com/linuxcaffe/tw-sched-sh) v1.0.0 — Review and update stale-dated tasks
-- [sanity-check](https://github.com/linuxcaffe/tw-sanity-check) v0.6.1 — Finds and fixes common Taskwarrior problems (overdue tasks, stale dependencies, date conflicts), a key per fix, or edit the task
+- [sanity-check](https://github.com/linuxcaffe/tw-sanity-check) v0.6.2 — Finds and fixes common Taskwarrior problems (overdue tasks, stale dependencies, date conflicts), a key per fix, or edit the task
 - [t](https://github.com/linuxcaffe/t) v1.4.0 — A command-line time log: clock in and out, check status, and query periods in hledger timeclock files
 - [taskwarrior](https://github.com/linuxcaffe/taskwarrior-2.6) v2.6.4-1 — Installs or updates Taskwarrior 2.6.4: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
 - [tw-tui](https://github.com/linuxcaffe/tw-tui) v25.4-tw26 — Terminal UI for Taskwarrior 2.6.x: a fork of taskwarrior-tui pinned to the last version for Taskwarrior 2
