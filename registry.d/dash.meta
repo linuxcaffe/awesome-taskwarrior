@@ -2,7 +2,7 @@
 # Your tasks at a glance in the terminal: the most pressing one, totals, what's due, your own panels
 
 name=dash
-version=0.2.0
+version=0.2.1
 type=wrapper
 description=Your tasks at a glance in the terminal: the most pressing one, totals, what's due, your own panels
 repo=https://github.com/linuxcaffe/tw-dash
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-dash/main
 files=dash.py:script,dashboard.rc:config,README.md:doc
 tags=dashboard, dash, overview, summary, nag, due, report, context
 
-checksums=8f2e1d01566bcc4918bfc20e031e8ec1f5cffdbd92321edb132420ae6a32fa02,9ff4e9ba93e8e2a8564665311ef59164b46962ae9574cffbe585b30e170d44cc,d29a259624d40598585e2a4b1dee97375e50c719b4ea090663d06735a0a3bfc6
+checksums=97c5558643f7b070d2f8077c11e530c1530c0ee4d51f473c2f2cd02f0949771e,9ff4e9ba93e8e2a8564665311ef59164b46962ae9574cffbe585b30e170d44cc,d29a259624d40598585e2a4b1dee97375e50c719b4ea090663d06735a0a3bfc6
 
 author=linuxcaffe + Claude
 license=MIT
