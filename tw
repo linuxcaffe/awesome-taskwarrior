@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.26.0
+Version: 2.26.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,10 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.26.1:
+- Fixed: tw --verify reported a script or hook as missing when the app keeps it in a subfolder of its
+  repo (taskopen's scripts/taskopen-note); it was installed all right
 
 Updates in v2.26.0:
 - Added: a pre-exec wrapper can have task read another rc file for that one command: it writes
@@ -361,7 +365,7 @@ import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.26.0"
+VERSION = "2.26.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -2626,7 +2630,7 @@ class AppManager:
                 debug(f"Skipping checksum for doc: {filename}", 2)
                 continue
             
-            file_path = (recorded.get(filename) or meta.get_dest(filename, self.paths.task_dir)
+            file_path = (recorded.get(Path(filename).name) or meta.get_dest(filename, self.paths.task_dir)
                          or self._get_target_dir(file_type, filename) / filename)
             
             if not file_path.exists():

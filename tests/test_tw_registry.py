@@ -300,6 +300,18 @@ def test_verify_reports_modified_configs(home, capsys):
     assert 'on-add_v.py (checksum mismatch)' in capsys.readouterr().out
 
 
+def test_verify_finds_a_script_kept_in_a_subfolder_of_its_repo(home, capsys):
+    note = home / '.task' / 'scripts' / 'v-note'        # the installer drops the folder (taskopen 2.2.0)
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_bytes(b'note')
+    meta = tw.MetaFile.from_text('version=1.0\nfiles=scripts/v-note:script\nchecksums='
+                                 f"{hashlib.sha256(b'note').hexdigest()}\n")
+    am = tw.AppManager(tw.PathManager())
+    am.registry.get_meta = lambda name: meta
+    am.manifest.add('v', '1.0', str(note))
+    assert am.verify('v') is True, capsys.readouterr().out
+
+
 def test_verify_says_when_versions_differ(home, capsys):
     am = tw.AppManager(tw.PathManager())
     am.manifest.add('v', '1.0', str(home / 'x'))
