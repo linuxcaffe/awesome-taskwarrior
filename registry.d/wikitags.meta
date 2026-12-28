@@ -2,15 +2,15 @@
 # Lets you write :tags: inline in the description when adding a task, the same as +tags
 
 name=wikitags
-version=1.0.0
+version=1.1.0
 type=hook
 description=Lets you write :tags: inline in the description when adding a task, the same as +tags
 repo=https://github.com/linuxcaffe/tw-wikitags-hook
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-wikitags-hook/master
-files=on-add_wikitags.py:hook,check_wikitags.sh:script,README.md:doc
+files=on-add_aa-wikitags.py:hook,check_wikitags.sh:script,README.md:doc
 tags=wiki, tags, hook
 
-checksums=196716513b44890d99ae43f2895c3295c90b21ef771a47cfdcf3810c6d44c3dd,688f5e701942e62b5dba063b9192cf6662c73a01ee936f9a1169ccd883c4fc7d,74d4ebf56804f4609b2c51d84e5f43291dbb6256405c63f29901934f0a197512
+checksums=bb302867946ecbb04dd6eb994e410214866c18957c4fc12b7337733a1244d95a,688f5e701942e62b5dba063b9192cf6662c73a01ee936f9a1169ccd883c4fc7d,41cf12f77447487ba5e66cc3b2632aae3391c23fd5d6e71252ac2759851e1862
 
 author=linuxcaffe
 license=MIT
