@@ -10,7 +10,8 @@ and what to print:
                 rules='priority.*.auto',    # the rule keys; * is the value to give
                 files=['config/need.rc'],   # under the task dir; a later file's rule for a value wins
                 values='123456',            # optional: only these values, tried in this order
-                default='4')                # optional: when no rule matches
+                default='4',                # optional: when no rule matches
+                dotted=True)                # optional: a value may have dots (area.finance.taxes.auto)
 
     rules = auto_rules(AUTO, task_dir)
     hit = auto_assign(AUTO, rules, task)    # (value, term), (default, None), or None: leave it alone
@@ -39,7 +40,7 @@ def auto_rules(auto, task_dir):
                     key, sep, terms = line.split('#', 1)[0].partition('=')
                     key = key.strip()
                     value = key[len(head):-len(tail)]
-                    if sep and value and '.' not in value and key == head + value + tail:
+                    if sep and value and ('.' not in value or auto.get('dotted')) and key == head + value + tail:
                         rules[value] = [t.strip() for t in terms.split(',') if t.strip()]
         except OSError:
             pass

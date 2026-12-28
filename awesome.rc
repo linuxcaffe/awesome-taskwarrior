@@ -336,3 +336,12 @@ debug       = no
 status      = testing
 envar_ready = yes
 tw_web      = yes      # never prompts; a refused alarm: is an ordinary hook error
+
+[auto]
+path        = ~/dev/tw-auto-hook
+type        = hook
+timing      = no
+debug       = no
+status      = testing
+envar_ready = yes
+tw_web      = yes      # never prompts

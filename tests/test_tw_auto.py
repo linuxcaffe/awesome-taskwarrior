@@ -57,6 +57,13 @@ def test_rules_are_read_as_taskwarrior_reads_a_config(tmp_path):
     assert tw_auto.auto_rules(AUTO, tmp_path / 'nowhere') == []
 
 
+def test_dotted_values_only_when_asked(tmp_path):
+    (tmp_path / 'auto.rc').write_text('area.finance.taxes.auto = proj:acct.tax\narea.auto.auto = proj:car\n')
+    auto = dict(attr='area', rules='area.*.auto', files=['auto.rc'])
+    assert tw_auto.auto_rules(auto, tmp_path) == [('auto', ['proj:car'])]
+    assert tw_auto.auto_rules(dict(auto, dotted=True), tmp_path)[0] == ('finance.taxes', ['proj:acct.tax'])
+
+
 def test_first_match_wins_and_a_set_value_stays():
     rules = [('1', ['+a', 'proj:x']), ('2', ['+a'])]
     assert tw_auto.auto_assign(AUTO, rules, {'tags': ['a']}) == ('1', '+a')

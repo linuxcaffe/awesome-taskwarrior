@@ -168,6 +168,10 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   `lib/tw_hook_lib.py` imports `pathlib` and `subprocess` at the top, so inlining it pays for both.
   One dispatcher process for all hooks (twpm, taskpirate) was considered and not adopted:
   `tw:docs/tw-super-hooks-plan.md`.
+- **`aa-` and `zz-` in a hook's name are for sequence only** (2026-12-28). Hooks run in filename order, so
+  `on-add_aa-wikitags.py` goes first and `on-add_zz-gittw.py` last; everything else in between, by name. They aren't
+  part of the app's name: a program that finds an app's hooks by filename overlooks them (`mobilize hooks` does). Use
+  one only when the order matters, and say why in the hook. No other prefix does this.
 - **Paths from the environment.** `TW_TASK_DIR` (default `~/.task`) and `TASKRC` (default `~/.taskrc`),
   never a hard-coded `~/.task`. That's what `envar_ready = yes` in `awesome.rc` records.
 - **Debug and timing.** `TW_DEBUG=<level>` (set by `tw --debug=N`) and `TW_TIMING=1` (set by
@@ -335,7 +339,7 @@ ff4 stays the default, and the only format 2.6 writes. *Decided 2026-12-26.*
 ## 13. Auto: filling an attribute from rules
 
 Some on-add hooks fill an attribute of a new task from rules in their config: need-priority (`priority`), gittw
-(`group`). What a rule means is written once, in `lib/tw_auto.py`, so it's the same everywhere (2026-12-28; before,
+(`group`), and tw-auto (any other text attribute you name in `auto.rc`, such as `area`). What a rule means is written once, in `lib/tw_auto.py`, so it's the same everywhere (2026-12-28; before,
 two copies had drifted apart):
 
 ```ini
@@ -354,4 +358,5 @@ group.dev.auto = project:tw, desc.has:gittw, +dev
   only the lib. `make-awesome.py --libs` refreshes the copies in an app, and the pipeline does it before the tests, so
   a change reaches users with each app's next release. `--fleet --libs --dry-run` lists the old copies; a plain
   `--push` only warns, since it runs no tests. A new hook starts with the two marker lines and `--libs`.
-- **Order:** hooks run in filename order. One that adds tags or a project goes first (`on-add_aa-wikitags.py`).
+- **Order:** wikitags (`aa-`) adds tags, then `on-add_auto.py`, then need-priority, then gittw (`zz-`), so each sees what
+  the ones before it filled in.
