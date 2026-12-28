@@ -4,7 +4,7 @@
 # taskopen.rc, and its man pages come from doc/man.
 set -euo pipefail
 
-VERSION="2.1.0"
+VERSION="2.2.0"
 APPNAME="taskopen"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/taskopen/master"
 
@@ -22,6 +22,7 @@ WRAPPERS_FILE="${CONFIG_DIR}/.tw_wrappers"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 BUILD="$SCRIPTS_DIR/taskopen-build"
+NOTE="$SCRIPTS_DIR/taskopen-note"
 RULES="$CONFIG_DIR/taskopen.rc"
 PAGE1="$MAN_DIR/man1/taskopen.1"
 PAGE5="$MAN_DIR/man5/taskopenrc.5"
@@ -53,15 +54,22 @@ install() {
     done
 
     place taskopen-build "$BUILD"
-    chmod +x "$BUILD"
-    if [[ -f $RULES ]]; then tw_msg "Kept your taskopen.rc"; else place taskopen.rc "$RULES"; fi
+    place scripts/taskopen-note "$NOTE"
+    chmod +x "$BUILD" "$NOTE"
+    if [[ -f $RULES ]]; then
+        tw_msg "Kept your taskopen.rc"
+        grep -q taskopen-note "$RULES" ||
+            tw_msg "NOTE: new in $BASE_URL/taskopen.rc: no_annotation_hook and the rule \"note\", to show, edit and delete plain annotations"
+    else
+        place taskopen.rc "$RULES"
+    fi
     place doc/man/taskopen.1 "$PAGE1"
     place doc/man/taskopenrc.5 "$PAGE5"
     place README.md "$README"
 
     drop "$MANIFEST_FILE" "$APPNAME"
     ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    for f in "$BUILD" "$RULES" "$PAGE1" "$PAGE5" "$README"; do
+    for f in "$BUILD" "$NOTE" "$RULES" "$PAGE1" "$PAGE5" "$README"; do
         echo "$APPNAME|$VERSION|$f||$ts" >> "$MANIFEST_FILE"
     done
     drop "$WRAPPERS_FILE" open
@@ -86,7 +94,7 @@ install() {
 remove() {
     tw_msg "Removing ${APPNAME}..."
     drop "$WRAPPERS_FILE" open
-    rm -f "$BUILD" "$PAGE1" "$PAGE5" "$README"
+    rm -f "$BUILD" "$NOTE" "$PAGE1" "$PAGE5" "$README"
     drop "$MANIFEST_FILE" "$APPNAME"
     rmdir "$MAN_DIR/man1" "$MAN_DIR/man5" "$MAN_DIR" 2>/dev/null || true
     tw_success "Removed ${APPNAME}"
