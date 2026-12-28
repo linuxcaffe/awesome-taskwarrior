@@ -2,7 +2,7 @@
 # Shows nag messages built from conditions you configure
 
 name=smart-nag
-version=1.3.4
+version=1.3.5
 type=hook
 description=Shows nag messages built from conditions you configure
 repo=https://github.com/linuxcaffe/tw-smart-nag-hook
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-smart-nag-hook/master
 files=on-launch_smart-nag.py:hook,nag:script,tw-smart-nag-popup.service:systemd,tw-smart-nag-popup.timer:systemd,smart-nag.rc:config,README.md:doc
 tags=smart, nag, message, gtk, conditions, hook
 
-checksums=003bea8fc50a81b02702135c73ebb74f17b144b1b7a422700cc89eefff564c13,39c9517f5b9906104c9127cbf594bca94d514ee4c687522c3909d99401445222,c2e44868f7f4a06c29e4bb3ce3e83d48a069f3315435169fd7c963eddb96a6c7,ef8d0dfb3c504f72725e790ebbfd58aa0d2402d1f636eaa9a1c05172d860a41c,f14c71dd799992d078bd1a6321bbaa036a2518198c8d170ed0c81b16b41ea9cd,92fa8c0a9a7a0c2f00c4d27de0a49ae7f8dc2e5d1c0f55b4c177b0aaa9e95c25
+checksums=473635fcb3bff7f44699320e67290eee98e3b6b2b422b7ec7afe571e2ed89ae6,fbb30337e435162c8dad3cbfa3a30dc862c44b55a44e86f6e3ae6ad87925b569,c2e44868f7f4a06c29e4bb3ce3e83d48a069f3315435169fd7c963eddb96a6c7,ef8d0dfb3c504f72725e790ebbfd58aa0d2402d1f636eaa9a1c05172d860a41c,f14c71dd799992d078bd1a6321bbaa036a2518198c8d170ed0c81b16b41ea9cd,35fdcaa6b54f98fe41c0ce7ea405b7ce092b78f34e184856cd5cfd1613bb92c6
 
 author=Designed by linuxcaffe, implemented by claude-code
 license=MIT
