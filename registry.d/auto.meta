@@ -1,0 +1,17 @@
+# auto.meta
+# Fills an attribute of a new task (an area, a project) from rules on its tags, project and description
+
+name=auto
+version=0.1.0
+type=hook
+description=Fills an attribute of a new task (an area, a project) from rules on its tags, project and description
+repo=https://github.com/linuxcaffe/tw-auto-hook
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-auto-hook/main
+files=on-add_auto.py:hook,auto.rc:config,README.md:doc
+tags=auto,rules,area,attributes,hook
+
+checksums=4f8ba82a8267226dbcf54074da459e7de74b474c0166c7ce3ad73acd291abe97,20e9253e1a974397bb9c9a88eab5458e458f81d766aed6e861b6d80a99cb03ca,44f4f87eb822c50c2a8b80f37e726452c8603790096b8b22cfd8be0b404f834d
+
+author=linuxcaffe + Claude
+license=MIT
+requires_taskwarrior=2.6.0
