@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
 """
 tw_condition_lib.py - Shared condition/token utilities for sanity-check, smart-nag, etc.
-Version: 0.1.0
+Version: 0.2.0
 
 Provides:
   - Date utilities:       tw_to_date, fmt_date, age_str
   - Token substitution:   compute_action  (<field>, <field±offset>, <field.age>, {count})
+  - Shell actions:        shell_action    (the same tokens, safe to hand to a shell), missing_tokens
   - RC loading:           load_rc         (condition.X.* blocks, include-chain aware)
   - Task sorting:         sort_tasks      (multi-key: 'due+,urgency-')
   - ANSI constants:       TOKEN_COLOR, RESET
 
-Usage (dev time, from project directory):
-    import sys, os
-    sys.path.insert(0, os.path.expanduser('~/dev/awesome-taskwarrior/lib'))
-    from tw_condition_lib import compute_action, load_rc, sort_tasks
-
-Usage (installed):
-    sys.path.insert(0, os.path.expanduser('~/.task/scripts'))
-    from tw_condition_lib import compute_action, load_rc, sort_tasks
+Programs carry a copy of this file between two marker lines (# >>> tw_condition_lib.py >>>), so each
+works alone; edit it here and refresh them with make-awesome.py --libs (CONVENTIONS.md section 13).
+A program must not define a name of its own that is used here (load_rc calls itself).
 """
 
 import re
@@ -85,45 +81,85 @@ def compute_action(template: str, task: dict, colorize: bool = False,
     # {count} substitution first (simple replace, no regex needed)
     result = template.replace('{count}', str(count))
 
-    def _wrap(val: str) -> str:
+    def _replace(m):
+        val = _token_value(m, task)
+        if val is None:
+            return m.group(0)
         return f'{TOKEN_COLOR}{val}{RESET}' if colorize else val
 
-    def _replace(m):
-        token  = m.group(1)
-        offset = m.group(2) or ''
-
-        # <field.age> — human-readable magnitude of a date field
-        if token.endswith('.age'):
-            base = tw_to_date(task.get(token[:-4], ''))
-            if not base:
-                return m.group(0)
-            days = (date.today() - base).days
-            if days < 7:     mag = f'{days}d'
-            elif days < 30:  mag = f'{days // 7}w'
-            elif days < 365: mag = f'{days // 30}mo'
-            else:            mag = f'{days // 365}y'
-            return _wrap(mag)
-
-        if token == 'today':
-            base = date.today()
-        else:
-            val = task.get(token, '')
-            if not val:
-                return m.group(0)
-            base = tw_to_date(val)
-            if base is None:
-                # Non-date string field — substitute directly, offset not applicable
-                return _wrap(str(val)) if not offset else m.group(0)
-
-        if offset:
-            sign = 1 if offset[0] == '+' else -1
-            num  = int(offset[1:-1])
-            unit = offset[-1]
-            days = {'d': num, 'w': num * 7, 'm': num * 30, 'y': num * 365}[unit]
-            base = base + timedelta(days=days * sign)
-        return _wrap(base.strftime('%Y-%m-%d'))
-
     return _OFFSET_RE.sub(_replace, result)
+
+
+def _token_value(m, task: dict) -> Optional[str]:
+    """What one token (a match of _OFFSET_RE) stands for in this task, or None."""
+    token  = m.group(1)
+    offset = m.group(2) or ''
+
+    # <field.age> — human-readable magnitude of a date field
+    if token.endswith('.age'):
+        base = tw_to_date(task.get(token[:-4], ''))
+        if not base:
+            return None
+        days = (date.today() - base).days
+        if days < 7:     return f'{days}d'
+        elif days < 30:  return f'{days // 7}w'
+        elif days < 365: return f'{days // 30}mo'
+        else:            return f'{days // 365}y'
+
+    if token == 'today':
+        base = date.today()
+    else:
+        val = task.get(token, '')
+        if not val:
+            return None
+        base = tw_to_date(val)
+        if base is None:
+            # Non-date string field — substitute directly, offset not applicable
+            return None if offset else str(val)
+
+    if offset:
+        sign = 1 if offset[0] == '+' else -1
+        num  = int(offset[1:-1])
+        unit = offset[-1]
+        days = {'d': num, 'w': num * 7, 'm': num * 30, 'y': num * 365}[unit]
+        base = base + timedelta(days=days * sign)
+    return base.strftime('%Y-%m-%d')
+
+
+def missing_tokens(template: str, task: dict) -> list:
+    """The tokens in template this task has no value for."""
+    return [m.group(0) for m in _OFFSET_RE.finditer(template or '') if _token_value(m, task) is None]
+
+
+def shell_action(template: str, task: dict, count: int = 0) -> tuple:
+    """(command, variables): a template for `sh -c`, with every value passed in an environment variable.
+
+    A value never becomes part of the command text, so nothing in it ($(...), ;, quotes) can run: task
+    text isn't always your own. Each token is written to suit the quotes around it, so <description>,
+    "<description>" and '<description>' all give the text as one argument. A template that has the shell
+    read its words again (eval, sh -c "... <description>") undoes that.
+    """
+    out, env, quote, i = [], {}, '', 0
+    template = (template or '').replace('{count}', str(count))
+    while i < len(template):
+        m = _OFFSET_RE.match(template, i)
+        val = _token_value(m, task) if m else None
+        if val is not None:
+            name = f'TW_VALUE_{len(env) + 1}'
+            env[name] = val
+            out.append({'': '"${%s}"', '"': '${%s}', "'": "'\"${%s}\"'"}[quote] % name)
+            i = m.end()
+            continue
+        c = template[i]
+        if c == '\\' and quote != "'":
+            out.append(template[i:i + 2])
+            i += 2
+            continue
+        if c in '"\'' and quote in ('', c):
+            quote = '' if quote else c
+        out.append(c)
+        i += 1
+    return ''.join(out), env
 
 
 # ── Condition loading ─────────────────────────────────────────────────────────

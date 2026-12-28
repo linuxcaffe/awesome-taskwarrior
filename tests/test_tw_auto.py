@@ -81,9 +81,10 @@ def test_the_lib_loads_only_os():
     assert r.stdout == 'set()\n', r.stderr
 
 
-def test_envar_would_leave_a_copy_alone():
+@pytest.mark.parametrize('lib', ['tw_auto.py', 'tw_condition_lib.py'])
+def test_envar_would_leave_a_copy_alone(lib):
     """make-awesome's envar stage patches ~/.task paths: one in the lib would make every copy differ."""
-    assert '.task' not in ma.lib_body('tw_auto.py')
+    assert '.task' not in ma.lib_body(lib)
 
 
 # ── the copies ───────────────────────────────────────────────────────────────

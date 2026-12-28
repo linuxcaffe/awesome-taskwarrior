@@ -358,5 +358,7 @@ group.dev.auto = project:tw, desc.has:gittw, +dev
   only the lib. `make-awesome.py --libs` refreshes the copies in an app, and the pipeline does it before the tests, so
   a change reaches users with each app's next release. `--fleet --libs --dry-run` lists the old copies; a plain
   `--push` only warns, since it runs no tests. A new hook starts with the two marker lines and `--libs`.
+  sanity-check, smart-nag's `nag` and dash carry `tw_condition_lib.py` the same way: a lib that no app ships is missing
+  from every fresh install (2026-12-28).
 - **Order:** wikitags (`aa-`) adds tags, then `on-add_auto.py`, then need-priority, then gittw (`zz-`), so each sees what
   the ones before it filled in.
