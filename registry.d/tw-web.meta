@@ -4,13 +4,13 @@
 name=tw-web
 version=2.2.1
 type=script
-description=A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda and Calendar, installable as a PWA, updated in place by tw -u
+description=A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda, Calendar and Dashboard, installable as a PWA, updated in place by tw -u
 repo=https://github.com/linuxcaffe/tw-web
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-web/main
 files=README.md:doc
 tags=web,ui,pwa,gui,android,termux,calendar,kanban,agenda
 
-checksums=ad4cf033b50e5376035891d256f7f2efb95569455e9cbd2d89b13c859736e2f6
+checksums=dae4d031265c33e90f8b30c9c90f6c26b74cdc32fb0d936d92e1922166c34474
 
 author=linuxcaffe + Claude
 license=MIT
