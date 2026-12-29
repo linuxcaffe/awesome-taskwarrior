@@ -102,7 +102,7 @@ main() {
     # becomes ":<dir>", and the leading colon keeps the system's own man folders
     local man_dir="$TASK_DIR/docs/man"
     line='export MANPATH="$MANPATH:$HOME/.task/docs/man"'
-    if [[ ":$MANPATH:" == *":$man_dir:"* ]]; then
+    if [[ ":${MANPATH:-}:" == *":$man_dir:"* ]]; then
         ok "$man_dir is on your MANPATH"
     elif [ -f "$rc" ] && grep -qF '.task/docs/man' "$rc"; then
         ok "$rc already adds $man_dir to MANPATH"

@@ -51,7 +51,8 @@ awesome-taskwarrior v2.0.0 introduces a **curl-based architecture** that replace
 │   ├── nicedates.rc
 │   ├── priority.rc
 │   ├── recurrence.rc
-│   └── tw.config
+│   ├── tw.config
+│   └── .tw_manifest                # Installation manifest
 ├── docs/                           # README files
 │   ├── priority_README.md
 │   ├── recurrence_README.md
@@ -60,7 +61,6 @@ awesome-taskwarrior v2.0.0 introduces a **curl-based architecture** that replace
 ├── logs/                           # Debug and test logs
 │   ├── debug/
 │   └── test/                 
-├── .tw_manifest                    # Installation manifest
 ├── pending.data
 ├── completed.data
 └── undo.data
@@ -71,6 +71,63 @@ awesome-taskwarrior v2.0.0 introduces a **curl-based architecture** that replace
 2. **No Subdirectories**: No `hooks/recurrence/` or `scripts/nicedates/` subdirectories
 3. **Flat Structure**: All active hooks and scripts at top level
 4. **Manifest Tracking**: Every installed file tracked for clean uninstall
+
+## How tw Installs and Updates
+
+awesome-taskwarrior is a **registry** that points to extension repositories. Extension files stay in their own repos.
+
+1. `tw` fetches the `.install` script from the registry
+2. The installer downloads files from the extension's own repo via curl
+3. Files are placed directly where Taskwarrior expects them
+4. The manifest records every installed file, for a clean removal
+
+Updates use **preflight staging**: all new files are downloaded and verified in a temp directory before the old version
+is touched. If anything fails, the working version is restored.
+
+For programs and for checking:
+
+```bash
+tw -l --json                     # the registry and what is installed, as JSON
+tw --verify recurrence-overhaul  # checksums of the installed files
+```
+
+**Context sets per device.** With `~/.task` shared by gittw, each device keeps its own `tw @+` set: with a `local.rc`
+included from `.taskrc`, the set and its filters go in `~/.task/config/cmx.rc`, which isn't synced.
+
+## Debugging
+
+```bash
+tw --debug list                  # level 1: basic operations
+tw --debug=2 -I myapp            # level 2: detailed, and file operations
+tw --debug=3 next                # level 3: everything, and Taskwarrior's hooks
+```
+
+Logs go in `~/.task/logs/debug/`, one per session.
+
+## What Is Tested
+
+The parts everything else stands on run their whole test suites on GitHub after every push.
+
+| | | What's tested |
+|---|---|---|
+| Taskwarrior 2.6 | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.6-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) | Taskwarrior's own suite, about 4,000 tests, and a build without a single warning, with gcc and clang |
+| Taskwarrior 2.7, in development | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.7-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.7-dev) | the same, and its new recurrence, conversion and sync |
+| gittw | [![tests](https://raw.githubusercontent.com/linuxcaffe/gittw/badges/tests-main.svg)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) | the ways you could lose a task: two devices editing the same one, changes in the middle of a sync, interrupted pulls |
+| tw | [![tests](https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/badges/tests-main.svg)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) | installing, updating and removing, with your own settings kept; contexts, filters and wrappers |
+| tw-web | [![tests](https://raw.githubusercontent.com/linuxcaffe/tw-web/badges/tests-main.svg)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) | the server, and the pages themselves in a real browser: dragging, editing, swiping |
+| vit | [![tests](https://raw.githubusercontent.com/linuxcaffe/vit/badges/tests-1.3.svg)](https://github.com/linuxcaffe/vit/actions/workflows/tests.yml?query=branch%3A1.3) | whole sessions: each test starts vit in a terminal, types into it, and reads the screen and the tasks |
+
+gittw, tw, tw-web and vit are tested with the released Taskwarrior 2, the first three on Python 3.10 and 3.14,
+and vit on 2.7 in development too. The smaller hooks and scripts vary: some have tests of their own, some don't yet.
+
+## Release Tool
+
+`make-awesome.py` adds debug and timing support, generates installers, and pushes a repo and the registry, in one
+command. `--help` lists its steps. The list of extensions in README.md is written by `make-awesome.py --index`.
+
+## Requirements
+
+Python 3.6+, bash and curl. Optional: ranger (file attachments), less (paging).
 
 ## .meta File Format
 

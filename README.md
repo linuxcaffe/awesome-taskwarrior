@@ -6,9 +6,9 @@
 **Your whole Taskwarrior: built from parts, the same on every device, and yours.**
 
 ```bash
-tw -I recurrence-overhaul     # on the laptop: add a hook
-gittw sync                    # send it, along with your tasks and config
-gittw sync                    # on the phone: there it is, set up the same way
+tw -I subtask      # on the laptop: add a hook
+gittw sync         # send it, along with your tasks and settings
+gittw sync         # on the phone: there it is, set up the same way
 ```
 
 Taskwarrior is a small, sharp tool that people build on. This is a set of parts made to be built together: more
@@ -17,253 +17,129 @@ than thirty hooks, scripts and apps, and `tw`, the command that installs them.
 | You want | The part |
 |---|---|
 | A solid engine | [Taskwarrior 2](https://github.com/linuxcaffe/taskwarrior-2.x), maintained: `tw -I taskwarrior` |
-| To make it do more | `tw -I`: [hooks, wrappers and scripts](#available-extensions) for recurrence, subtasks, alarms, time tracking, notes and more |
+| To make it do more | `tw -I`: [hooks, wrappers and scripts](#everything-you-can-install) for recurrence, subtasks, alarms, time tracking, notes and more |
 | The same setup on every device | [gittw](https://github.com/linuxcaffe/gittw): tasks, config, hooks and scripts, synced through git |
 | Taskwarrior on your phone | [mobilize](https://github.com/linuxcaffe/tw-mobilize): the real thing on Android, working offline |
 | A browser, or a full-screen terminal | [tw-web](https://github.com/linuxcaffe/tw-web); [vit](https://github.com/linuxcaffe/vit) or [tw-tui](https://github.com/linuxcaffe/tw-tui) |
 | To share some tasks with other people | [gittw groups](https://github.com/linuxcaffe/gittw#share-tasks-with-other-people): theirs and yours, and the rest stays private |
 
-**Use one part or all of them.** Start with a single hook if you like, and `tw -r` takes it out again. Your tasks stay in Taskwarrior's own plain-text files, on machines you control.
+**Use one part or all of them.** Start with a single one if you like, and `tw -r` takes it out again. Your tasks stay in
+Taskwarrior's own plain-text files, on machines you control.
 
 **Better together.** The parts know about each other. A task you claim with gittw moves to Started on tw-web's Kanban
-board. A hook you install runs for the command line, the browser and vit alike. And because it all lives under
-`~/.task/`, one git repo can hold all of it, history included: a new device is a clone away from being yours.
+board. A hook you install works for the command line, the browser and vit alike. And because it all lives in one folder,
+`~/.task`, a new device is one copy away from being yours.
 
-**Which Taskwarrior?** These parts are for Taskwarrior 2 (2.6.2 or later). Several of them rely on its plain-text data
-files. Taskwarrior 3 keeps tasks in a database instead, and isn't supported here.
+**Which Taskwarrior?** Taskwarrior 2, from 2.6.2 on. Taskwarrior 3 keeps its tasks in a database instead of text files,
+and isn't supported here. `task --version` tells you which one you have.
 
-**Tested in the open.** The parts everything else stands on run their whole test suites on GitHub after every push.
-Click a badge to see the runs:
-
-| | | What's tested |
-|---|---|---|
-| Taskwarrior 2.6 | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.6-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) | Taskwarrior's own suite, about 4,000 tests, and a build without a single warning, with gcc and clang |
-| Taskwarrior 2.7, in development | [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.7-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.7-dev) | the same, and its new recurrence, conversion and sync |
-| gittw | [![tests](https://raw.githubusercontent.com/linuxcaffe/gittw/badges/tests-main.svg)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) | the ways you could lose a task: two devices editing the same one, changes in the middle of a sync, interrupted pulls |
-| tw | [![tests](https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/badges/tests-main.svg)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) | installing, updating and removing, with your own settings kept; contexts, filters and wrappers |
-| tw-web | [![tests](https://raw.githubusercontent.com/linuxcaffe/tw-web/badges/tests-main.svg)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) | the server, and the pages themselves in a real browser: dragging, editing, swiping |
-| vit | [![tests](https://raw.githubusercontent.com/linuxcaffe/vit/badges/tests-1.3.svg)](https://github.com/linuxcaffe/vit/actions/workflows/tests.yml?query=branch%3A1.3) | whole sessions: each test starts vit in a terminal, types into it, and reads the screen and the tasks |
-
-gittw, tw, tw-web and vit are tested with the released Taskwarrior 2, the first three on Python 3.10 and 3.14,
-and vit on 2.7 in development too. The smaller hooks and scripts vary: some have tests of their own, some don't yet.
-
-**Contents:** [Quick install](#quick-install) · [The tw command](#the-tw-command) · [Usage](#usage) ·
-[Directory structure](#directory-structure) · [How it works](#how-it-works) ·
-[Available extensions](#available-extensions) · [For developers](#for-developers)
+**Contents:** [Install](#install) · [Your first ten minutes](#your-first-ten-minutes) ·
+[Everyday use](#everyday-use) · [Everything you can install](#everything-you-can-install) · [Help](#help)
 
 ---
 
-## Quick install
+## Install
+
+You need Linux, or Android with Termux, and `python3`, `curl` and `git`. Already use Taskwarrior? Make a copy of
+`~/.task` and `~/.taskrc` first.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
 ```
 
-This installs `tw` to `~/.task/scripts/tw`, adds the scripts directory
-to your PATH, and sets up documentation in `~/.task/docs/`.
-
-No Taskwarrior 2 yet? `tw -I taskwarrior` installs it: the `task2` deb on Termux, a build into
-`~/.local` on Linux. If your distribution brought 3.x, it asks before replacing it, and exports your tasks first.
-
-Then pick your parts, for instance `tw -I gittw` and `tw -I tw-web`.
-
-Verify with:
+It asks before it changes your shell's settings. Then **open a new terminal**, and see that it's there:
 
 ```bash
 tw -v
 ```
-View the available options with
+
+No Taskwarrior yet, or an older 2.6? This gets you the current one:
+
 ```bash
-tw -h
+tw -I taskwarrior
 ```
+
+On Linux it is built on your computer, which takes a few minutes; if tools for that are missing, it says which. If you
+have Taskwarrior 3, it asks before replacing it, and exports your tasks first.
 
 ---
 
-## The tw command
+## Your first ten minutes
 
-`tw` wraps `task`: every command you'd give `task` works the same. It adds a package manager, an interactive shell and
-shortcuts for daily use. Without it, extending Taskwarrior means copying files, setting permissions, editing `.taskrc`
-and hoping nothing breaks.
+`tw` takes everything that `task` does, so you can start with what you know:
 
-- **Package manager**
-  Install, update, remove, and verify Taskwarrior extensions from a central
-  registry. Each extension is self-contained and independently installable.
+```bash
+tw add Buy milk +home due:tomorrow
+tw list
+```
 
-- **Transparent wrapper**
-  `tw list`, `tw add`, `tw 42 done` — everything passes straight through to
-  `task`. You don't give anything up by using `tw` instead.
+Now add a part. Any of these is a good first one:
 
-- **Interactive shell**
-  Persistent modifiers, readline history, context multiplexing, and shell
-  command execution without leaving the session.
+```bash
+tw -I tw-tweak       # then: tw tweak     change colors, reports and settings, and see the result as you go
+tw -I tw-web         # your tasks in the browser: list, Kanban, agenda and calendar
+tw -I subtask        # a checklist in a task becomes real tasks when you start it
+```
 
-- **Context multiplexing**
-  Combine multiple Taskwarrior contexts simultaneously with `@+` and `@-`,
-  or use one-shot overrides with `@:` and `@_`.
+| | |
+|---|---|
+| `tw -l` | what you can install, and what you have |
+| `tw -i subtask` | about one part |
+| `tw -R subtask` | read its guide |
+| `tw -u` | update everything |
+| `tw -r subtask` | take it out again |
 
-- **Dot-shortcuts**
-  Refer to recent tasks without looking up IDs — `.` for last added,
-  `..` for last modified, `...` for last completed, `....` for last deleted.
+Updates are safe: the new version is downloaded and checked before the old one is touched, and your own settings are
+kept.
 
-- **Auto-paging**
-  Long output can be automatically paged through `less` when it exceeds
-  terminal height.
-
-- **File attachments**
-  Attach files to tasks via the ranger file browser, stored as annotations.
-
-- **Debug infrastructure**
-  Three debug levels with color-coded output, file logging, and per-session
-  log files under `~/.task/logs/debug/`.
-
-- **Shell completions**
-  Tab completion for bash, zsh, and fish — auto-generated or manually
-  installable.
-
-- **Safe updates**
-  `tw -u` preflight-downloads new files before touching the old version.
-  If anything fails, the working version stays intact.
+**More than one device?** [gittw](https://github.com/linuxcaffe/gittw) keeps them the same, through a private git
+repository of your own. Its guide starts with setting that up. For an Android phone, go on to
+[mobilize](https://github.com/linuxcaffe/tw-mobilize).
 
 ---
 
-## Usage
+## Everyday use
 
-### As a task wrapper
+You can go on typing `task`. `tw` adds a few shortcuts.
 
-Anything you'd type after `task`, you can type after `tw`:
-
-```bash
-tw list                     # same as: task list
-tw add Fix login bug +work  # same as: task add ...
-tw 42 done                  # same as: task 42 done
-```
-
-### Package manager
-
-```bash
-tw -l                       # List available extensions
-tw -l --json                # The same and more, as JSON for programs
-tw -I recurrence-overhaul   # Install an extension
-tw -u recurrence-overhaul   # Update (safe: preflight staging)
-tw -u                       # Update tw and every app with a newer version (asks once)
-tw -u tw                    # Update tw itself
-tw -r recurrence-overhaul   # Remove an extension
-tw -R recurrence-overhaul   # Open recurrence-overhaul_README.md
-tw -i recurrence-overhaul   # Show extension info
-tw --verify recurrence-overhaul  # Verify checksums
-```
-
-### Context shortcuts
-
-```bash
-tw @                        # List available contexts
-tw @ work                   # Switch to work context
-tw @0                       # Context none (clear)
-tw @?                       # Context show (details)
-tw @: personal list         # One-shot: list with personal context
-tw @_ next                  # One-shot: next with no context
-tw @+ work                  # Add work to context multiplexing set
-tw @- morning               # Remove morning from cmx set
-```
-
-Sharing `~/.task` between devices with gittw? Each one keeps its own set: with a `local.rc` included from `.taskrc`,
-the set and its filters go in `~/.task/config/cmx.rc`, which isn't synced.
-
-### Dot-shortcuts
+**The task you just touched**, without looking up its number:
 
 ```bash
 tw add Fix the login bug +work
-tw . annotate "See ticket #1234"    # . = last added task
-tw . start
-
-tw 42 modify priority:H
-tw .. due:tomorrow                  # .. = last modified task
-
-tw 15 done
-tw ... (w. no args runs info)       # ... = last completed (by UUID)
-
-tw ....                             # .... = last deleted (by UUID)
+tw . start                      # .    the last one added
+tw .. modify due:tomorrow       # ..   the last one changed
+tw ...                          # ...  the last one finished
+tw ....                         # .... the last one deleted
 ```
 
-### Interactive shell
+**Contexts**, one or several at once:
 
 ```bash
-tw -s                       # Start shell
-tw> list +work              # Task commands
-tw> :push +work proj:acme   # Persistent modifiers
-tw +work proj:acme> next    # Modifiers applied automatically
-tw +work proj:acme> !ls     # Shell commands with ! or exec
-tw +work proj:acme> !!      # Repeat last shell command
-tw +work proj:acme> :pop    # Remove modifiers
-tw> :q                      # Quit
+tw @                            # which ones there are
+tw @ work                       # switch to work
+tw @+ work                      # or build a set: work...
+tw @+ urgent                    # ...and urgent: tasks have to match both
+tw @- urgent                    # urgent out of the set again
+tw @0                           # none
+tw @: personal list             # just this once
 ```
 
-### Pager and attachments
+**A shell for tasks**, for when you have a lot to do. What you `:push` is added to every command:
 
 ```bash
-tw -p list                  # Auto-page long output
-tw -A 42                    # Attach file to task 42 (via ranger)
+tw -s
+tw> :push +work proj:acme
+tw +work proj:acme> next
+tw +work proj:acme> :pop
+tw> :q
 ```
 
-### Debug
-
-```bash
-tw --debug list             # Level 1: basic operations
-tw --debug=2 -I myapp       # Level 2: detailed + file ops
-tw --debug=3 next           # Level 3: everything + TW hooks
-```
-
-Logs are written to `~/.task/logs/debug/`.
+**And also:** `tw -p list` shows a long list a page at a time, `tw -A 42` attaches a file to task 42 (it needs
+`ranger`), and `Tab` completes commands in bash, zsh and fish. `tw -h` has the rest.
 
 ---
 
-## Directory structure
-
-After installation:
-
-```
-~/.task/
-├── hooks/                  # Taskwarrior hooks
-│   ├── on-add_recurrence.py
-│   └── on-exit_recurrence.py
-├── scripts/                # Wrapper scripts
-│   ├── tw                  # The package manager / wrapper
-│   └── rr                  # Extension scripts
-├── config/                 # Configuration files
-│   ├── .tw_manifest        # Installation tracking
-│   └── recurrence.rc       # Extension configs
-├── docs/                   # README files
-│   └── recurrence_README.md
-└── logs/
-    └── debug/              # Debug session logs
-```
-
----
-
-## How it works
-
-awesome-taskwarrior is a **registry** that points to extension repositories.
-Extension files stay in their own repos — no duplication, no sync issues.
-
-When you install an extension:
-
-1. `tw` fetches the `.install` script from the registry
-2. The installer downloads files from the extension's own repo via curl
-3. Files are placed directly where Taskwarrior expects them
-4. A manifest tracks every installed file for clean removal
-
-Each installer is **standalone** — it works with or without `tw` installed.
-Users can always run `bash myapp.install install` directly.
-
-Updates use **preflight staging**: all new files are downloaded and verified
-in a temp directory before the old version is touched. If anything fails,
-the working version is restored automatically.
-
----
-
-## Available extensions
-
-Run `tw -l` to see the current registry, or browse:
+## Everything you can install
 
 <!-- extensions: written by make-awesome.py --index from registry.d/*.meta; edit those, not this list -->
 
@@ -319,31 +195,12 @@ Run `tw -l` to see the current registry, or browse:
 
 ---
 
-## For developers
+## Help
 
-See [DEVELOPERS.md](DEVELOPERS.md) for the full guide on creating extensions,
-the `.meta` file format, installer templates, and the curl-based architecture.
+- **A question, or something broke?** [Open an issue](https://github.com/linuxcaffe/awesome-taskwarrior/issues). "I got
+  stuck at this step" is a good one.
+- **Is it tested?** After every push: Taskwarrior [![tests](https://raw.githubusercontent.com/linuxcaffe/taskwarrior-2.x/badges/tests-2.6-dev.svg)](https://github.com/linuxcaffe/taskwarrior-2.x/actions/workflows/tests.yaml?query=branch%3A2.6-dev) &nbsp; tw [![tests](https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/badges/tests-main.svg)](https://github.com/linuxcaffe/awesome-taskwarrior/actions/workflows/tests.yml?query=branch%3Amain) &nbsp; gittw [![tests](https://raw.githubusercontent.com/linuxcaffe/gittw/badges/tests-main.svg)](https://github.com/linuxcaffe/gittw/actions/workflows/tests.yml?query=branch%3Amain) &nbsp; tw-web [![tests](https://raw.githubusercontent.com/linuxcaffe/tw-web/badges/tests-main.svg)](https://github.com/linuxcaffe/tw-web/actions/workflows/tests.yml?query=branch%3Amain) &nbsp; vit [![tests](https://raw.githubusercontent.com/linuxcaffe/vit/badges/tests-1.3.svg)](https://github.com/linuxcaffe/vit/actions/workflows/tests.yml?query=branch%3A1.3)
+- **Want to make a part of your own**, or know how it works? [DEVELOPERS.md](DEVELOPERS.md), then
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution workflow.
-
-The development pipeline tool `make-awesome.py` handles debug enhancement,
-installer generation, and git/registry push in a single command.
-
----
-
-## Project status
-
-Active development. Core functionality is stable and in daily use.
-
-The package manager, wrapper, shell, and context multiplexing are working.
-Extensions are being added to the registry as they reach stable status.
-
----
-
-## Metadata
-
-- License: MIT
-- Language: Python
-- Requires: Taskwarrior 2 (2.6.2 or later), Python 3.6+, curl, bash
-- Optional: ranger (for file attachments), less (for paging)
-- Version: `tw -v` says
+License: MIT
