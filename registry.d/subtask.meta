@@ -2,7 +2,7 @@
 # Turns "- [ ] ..." annotations into real dependent tasks when the parent starts, and ticks them off as the subtasks finish
 
 name=subtask
-version=1.2.6
+version=1.2.7
 type=hook
 description=Turns "- [ ] ..." annotations into real dependent tasks when the parent starts, and ticks them off as the subtasks finish
 repo=https://github.com/linuxcaffe/tw-subtask-hook
@@ -10,7 +10,7 @@ base_url=https://raw.githubusercontent.com/linuxcaffe/tw-subtask-hook/master
 files=on-exit_subtask.py:hook,on-modify_subtask.py:hook,subtask.rc:config,README.md:doc
 tags=subtask, annotation, dependency, hook
 
-checksums=e4031caee1fd73aeffe5c699a6c85abee2d3eeaf974b825b968c78c07c073161,0bfc772c78a8ccd01bb15d3de4c91632cfabdb471139d0d6a4451461de6174d6,7e55cdea213c7f0de8042014154a79389eb7343ac62897324cb3e09effc45618,de15e1a13bd5127c0498091d67d6692de76055a3ed01a2bc59460d249365c167
+checksums=d748cad94c57d32c0fcd64c26431a84be19bf496b4269222416c6d5b602b2d3e,968cd0f71f8b4348d18df621574d5ae74d33f7fdccb5003799cd28f852909c2e,7e55cdea213c7f0de8042014154a79389eb7343ac62897324cb3e09effc45618,de15e1a13bd5127c0498091d67d6692de76055a3ed01a2bc59460d249365c167
 
 author=Designed by linuxcaffe, implemented by claude code
 license=MIT
