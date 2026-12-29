@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.29.0
+Version: 2.29.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,10 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.29.1:
+- Fixed: with a `# Yours` line in included.rc (2.28.0), an installer's include landed below it and stayed there, read
+  after yours. That line means nothing any more: every app's include goes to apps.rc, wherever it was
 
 Updates in v2.29.0:
 - Changed: the apps' configs are included from a file of their own, ~/.task/config/apps.rc, which tw writes, by
@@ -394,7 +398,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.29.0"
+VERSION = "2.29.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1743,7 +1747,6 @@ APPS_RC_HEAD = """\
 """
 # Yours, though an app may list one (tw-tweak installs urgency.rc). tw-tweak has the same list.
 YOUR_RCS = ('urgency.rc', 'reports.rc', 'indicators.rc', 'local.rc')
-_YOURS_RE = re.compile(r'^#\s*yours\b', re.I)              # app includes below such a line stay where you put them
 _INCLUDE_LINE_RE = re.compile(r'^\s*(#\s*)?include\s+(\S+)')
 
 
@@ -1810,9 +1813,7 @@ class RcOrder:
     def _take_apps(self, f, lines):
         """f's text without the apps' includes, which go in now."""
         out, taken = [], False
-        for i, line in enumerate(lines):
-            if _YOURS_RE.match(line):
-                return ''.join(out + lines[i:])
+        for line in lines:
             path, on = _include_of(line, f.parent)
             if path and self.is_apps(path):
                 self.now[path] = on or self.now.get(path, False)

@@ -221,15 +221,27 @@ def test_a_config_task_cannot_read_is_not_touched(box, monkeypatch, capsys):
 
 
 def test_yours_stay_yours(box, monkeypatch):
-    """A file no app installed, urgency.rc whatever the manifest says, and an app's below `# Yours`."""
+    """A file no app installed, and urgency.rc whatever the manifest says."""
     old_setup(box, 'need')
     box.has('tw-tweak', 'x=1\n')
     box.am.manifest.add('tw-tweak', '1', str(box.config / 'urgency.rc'))
     (box.config / 'own.rc').write_text('own=1\n')
-    text = '# note\n' + inc('own', 'urgency') + '\n# Yours, read last\n' + inc('share')
+    text = '# note\n' + inc('own', 'urgency')
     box.included.write_text(inc('need') + text)
     assert box.move(monkeypatch)
     assert box.lines() == inc('need') and box.included.read_text() == text
+
+
+def test_an_update_never_ends_up_after_yours(box):
+    """2.29.0 did, with a `# Yours` line above the user's files: installers append below it."""
+    for name in ('a', 'b'):
+        box.am.install(name)
+    (box.config / 'urgency.rc').write_text('from.a=yours\n')
+    text = '# Yours: read last\n' + inc('urgency')
+    box.included.write_text(text)
+    assert box.am.update('a') and box.am.install('c')
+    assert box.included.read_text() == text and box.lines() == inc('a', 'b', 'c')
+    assert box.get('from.a') == 'yours'
 
 
 def test_a_linked_taskrc_stays_a_link(box):
