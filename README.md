@@ -158,7 +158,7 @@ tw> :q
 - [recurrence-overhaul](https://github.com/linuxcaffe/tw-recurrence_overhaul-hook) v3.3.2 — Replaces Taskwarrior's recurrence with periodic and chained recurrences that carry due, scheduled, wait and until
 - [smart-nag](https://github.com/linuxcaffe/tw-smart-nag-hook) v1.4.0 — Shows nag messages built from conditions you configure
 - [stop-started](https://github.com/linuxcaffe/tw-stop-started-hook) v1.1.0 — Stops other active tasks when a new one is started, so one task is active at a time
-- [subtask](https://github.com/linuxcaffe/tw-subtask-hook) v1.2.7 — Turns "- [ ] ..." annotations into real dependent tasks when the parent starts, and ticks them off as the subtasks finish
+- [subtask](https://github.com/linuxcaffe/tw-subtask-hook) v1.2.8 — Turns "- [ ] ..." annotations into real dependent tasks when the parent starts, and ticks them off as the subtasks finish
 - [time-defaults](https://github.com/linuxcaffe/tw-time-defaults-hook) v1.0.2 — Gives date-only due, scheduled, wait and until values a default time of day
 - [timelog](https://github.com/linuxcaffe/tw-timelog-hook) v2.2.3 — Records task start and stop times in an hledger timeclock file
 - [tod-filter](https://github.com/linuxcaffe/tod-filter) v0.1.3 — Defines blocks of the day and switches filters to hide non-actionable tasks
