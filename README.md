@@ -269,7 +269,7 @@ Run `tw -l` to see the current registry, or browse:
 
 ### Hooks
 
-- [agenda-edate](https://github.com/linuxcaffe/tw-agenda-hook) v1.1.4 — Adds an "effective date" taken from due, scheduled, wait and until, and agenda reports that sort by it
+- [agenda-edate](https://github.com/linuxcaffe/tw-agenda-hook) v1.2.0 — Adds an "effective date" taken from due, scheduled, wait and until, and agenda reports that sort by it
 - [alarms](https://github.com/linuxcaffe/tw-alarms-hook) v0.2.1 — Rings when a task's alarm: says so, on a desktop or an Android phone
 - [auto](https://github.com/linuxcaffe/tw-auto-hook) v0.1.0 — Fills an attribute of a new task (an area, a project) from rules on its tags, project and description
 - [daily-email](https://github.com/linuxcaffe/tw-daily-email) v0.1.1 — Send a daily Taskwarrior report by email via msmtp and systemd timer
