@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.29.1
+Version: 2.29.2
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,13 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.29.2:
+- Changed: without Taskwarrior, "task executable not found" says what installs it: tw -I taskwarrior. So does
+  install.sh, instead of the address of a web page
+- Added: tw -r recurrence-overhaul on Taskwarrior 2.6.0 to 2.6.3 says that the next report will make a stray copy of
+  each of its recurring tasks, and how to avoid that
+- Tests: tests/test_tw_newcomer.py
 
 Updates in v2.29.1:
 - Fixed: with a `# Yours` line in included.rc (2.28.0), an installer's include landed below it and stayed there, read
@@ -398,7 +405,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.29.1"
+VERSION = "2.29.2"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -848,6 +855,9 @@ def _is_tw_flag(arg):
     return arg in TW_SHORT_FLAGS or arg.split('=')[0] in TW_LONG_FLAGS
 
 
+NO_TASK = "[tw] Error: task executable not found. To install Taskwarrior: tw -I taskwarrior"
+
+
 def run_task(args, **kwargs):
     """subprocess.run of `task args` (kwargs as for subprocess.run; check defaults to False).
     argv[0] stays 'task' while the binary found on PATH runs: task derives its own path from
@@ -856,10 +866,29 @@ def run_task(args, **kwargs):
     argv = ['task'] + list(args)
     exe = shutil.which('task')
     if not exe:
-        print("[tw] Error: task executable not found", file=sys.stderr)
+        print(NO_TASK, file=sys.stderr)
         return subprocess.CompletedProcess(argv, 127, '', '')
     kwargs.setdefault('check', False)
     return subprocess.run(argv, executable=exe, **kwargs)
+
+
+def _stray_copies_note(app_name):
+    """What to say after removing recurrence-overhaul, or None; ask before removing it.
+    Its templates have no `recur`; task 2.6.0 to 2.6.3 makes one stray copy of each at the next report (fixed in 2.6.4)."""
+    if app_name != 'recurrence-overhaul' or not shutil.which('task'):
+        return None
+    quiet = dict(stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
+    version = run_task(['--version'], **quiet).stdout.strip()
+    if not re.match(r'2\.6\.[0-3](\D|$)', version):
+        return None
+    # _uuids: `count` leaves templates out
+    count = len(run_task(['rc.hooks=off', 'rc.gc=off', 'rc.recurrence=no', 'rc.verbose=nothing', 'rc.context=',
+                      'status:recurring', 'rtype.any:', '_uuids'], **quiet).stdout.split())
+    if not count:
+        return None
+    return (f"[tw] [!] You have {count} recurring task(s) made with it. Taskwarrior {version} will add a stray copy of each at "
+            f"the next report.\n[tw]     To avoid that, before you run another: tw -I taskwarrior (2.6.4 leaves them alone),\n"
+            f"[tw]     or put recurrence=no in your .taskrc (that also stops Taskwarrior's own recurring tasks)")
 
 
 # Taskwarrior 2.6.2's commands (`task _commands`; 2.6.2 is fixed, so the list is too).
@@ -1278,7 +1307,7 @@ class WrapperManager:
 
         task_bin = shutil.which('task')
         if not task_bin:
-            print("[tw] Error: task executable not found", file=sys.stderr)
+            print(NO_TASK, file=sys.stderr)
             return 127
 
         if sys.stdout.isatty():
@@ -5218,7 +5247,12 @@ def main():
             print(f"[tw] Note: Tag filtering not implemented for --remove yet")
         if not _shared_station_ok(app_manager, 'remove', args.remove):
             return 1
-        return 0 if app_manager.remove(args.remove) else 1
+        note = _stray_copies_note(args.remove)
+        if not app_manager.remove(args.remove):
+            return 1
+        if note:
+            print(note)
+        return 0
     
     if args.update is not None:
         show_dev_mode_if_needed()

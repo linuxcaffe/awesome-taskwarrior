@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/linuxcaffe/awesome-taskwarrior/main/install.sh | bash
 #
 # Puts tw in ~/.task/scripts and offers to add that folder to your PATH. Doesn't need Taskwarrior:
-# without it, tw still runs, and this says where to get 2.6.2. Desktop Linux or Termux.
+# without it, tw still runs, and this says how to install it. Desktop Linux or Termux.
 # Questions are read from the terminal; with none (a pipe in CI, ssh without -t), each takes its default.
 #
 # Everything runs from main, called on the last line: a download cut short runs nothing.
@@ -122,12 +122,12 @@ main() {
             ok "Taskwarrior $v" ;;
         "")
             warn "Taskwarrior is not installed. tw works without it; the tools it installs need it."
-            say "        Get Taskwarrior 2.6.2 (Termux or Linux): $TW26_URL"
-            first="  first: Taskwarrior 2.6.2, from $TW26_URL" ;;
+            say "        tw installs it: tw -I taskwarrior (Linux or Termux)"
+            first="  tw -I taskwarrior   first: install Taskwarrior itself" ;;
         *)
-            warn "Taskwarrior $v is installed. awesome-taskwarrior is written for 2.6.2, not 3.x:"
+            warn "Taskwarrior $v is installed. awesome-taskwarrior is written for 2.6, not 3.x:"
             say "        3.x keeps its data differently, and the hooks and tools here aren't tested with it."
-            say "        Getting 2.6.2 back (save your tasks first): $TW26_URL" ;;
+            say "        Getting 2.6 back (save your tasks first): $TW26_URL" ;;
     esac
 
     say ""
