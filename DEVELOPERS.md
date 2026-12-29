@@ -91,6 +91,10 @@ tw -l --json                     # the registry and what is installed, as JSON
 tw --verify recurrence-overhaul  # checksums of the installed files
 ```
 
+**Order of settings.** The apps' configs are included from `~/.task/config/apps.rc`, which `tw` rewrites, sorted, at
+every install, update and remove. `.taskrc` includes it first, so everything of the user's is read later and wins.
+`tw --includes` shows the order.
+
 **Context sets per device.** With `~/.task` shared by gittw, each device keeps its own `tw @+` set: with a `local.rc`
 included from `.taskrc`, the set and its filters go in `~/.task/config/cmx.rc`, which isn't synced.
 

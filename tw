@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.28.0
+Version: 2.29.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,15 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.29.0:
+- Changed: the apps' configs are included from a file of their own, ~/.task/config/apps.rc, which tw writes, by
+  name, at every install, update and remove. .taskrc includes it first, so its own settings, included.rc and
+  local.rc are read later and win: the order is by design, not by what was installed last. An include switched
+  off (# in front) stays off in an update
+- Added: tw --includes shows the order the files are read in; the first time it moves the apps' includes from
+  .taskrc and included.rc to apps.rc: it says what would change, asks, and keeps a backup
+- Tests: tests/test_tw_apps_rc.py (instead of 2.28.0's test_tw_include_order.py)
 
 Updates in v2.28.0:
 - Fixed: tw -u moved an app's `include` to the end, so its file was read after yours and won: a report or an
@@ -378,14 +387,14 @@ import shutil
 import shlex
 import readline
 import uuid
-import collections
 import contextlib
 import json
 import tempfile
+import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.28.0"
+VERSION = "2.29.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -805,6 +814,7 @@ TW_FLAGS = [
     Flag('-i', '--info',                'opt',  'Show app info (all if no name)', '[APP]', 'apps'),
     Flag('-I', '--install',             'arg',  'Install an application', 'APP', 'apps'),
     Flag('',   '--install-completion',  'arg',  'Install shell completion script', 'SHELL', 'shells'),
+    Flag('',   '--includes',            'flag', 'Show the order rc files are read in, and put it right'),
     Flag('-l', '--list',                'flag', 'List installed/available applications', '[+/-tags]'),
     Flag('-p', '--pager',               'flag', 'Use pager for task output', '[cmd]', passthrough=True),
     Flag('-R', '--readme',              'opt',  'List docs and man pages, or open one', '[APP]'),
@@ -1724,96 +1734,142 @@ def repair_dangling_includes(taskrc, note='tw', _seen=None):
     return fixed
 
 
-# Taskwarrior reads includes in order and the last value wins, so the order is: what apps set, then what's yours
-# (tw-tweak writes these; anything below a line starting `# Yours` counts too).
+# Taskwarrior reads includes in order and the last value wins. So the apps' come first, from a file only tw writes:
+# apps.rc, then .taskrc's own settings, then included.rc (yours), then local.rc.
+APPS_RC_HEAD = """\
+# Written by tw: the configs of the apps it installed, by name. .taskrc includes this file first, so what
+# you set in .taskrc, included.rc and local.rc wins. A # in front switches one off, and tw leaves it off.
+# Your own includes go in included.rc.
+"""
+# Yours, though an app may list one (tw-tweak installs urgency.rc). tw-tweak has the same list.
 YOUR_RCS = ('urgency.rc', 'reports.rc', 'indicators.rc', 'local.rc')
-_YOURS_RE = re.compile(r'^#\s*yours\b', re.I)
+_YOURS_RE = re.compile(r'^#\s*yours\b', re.I)              # app includes below such a line stay where you put them
 _INCLUDE_LINE_RE = re.compile(r'^\s*(#\s*)?include\s+(\S+)')
 
 
-def _include_of(line):
+def _include_of(line, folder):
     """(path, on) of an include line, commented out or not; (None, False) for any other."""
     m = _INCLUDE_LINE_RE.match(line)
-    return (os.path.expanduser(m.group(2)), not m.group(1)) if m else (None, False)
+    return (folder / os.path.expanduser(m.group(2)), not m.group(1)) if m else (None, False)
 
 
-def _yours_at(lines):
-    """Where an app's include goes: above what's yours and the comment on it; else at the end."""
-    at = next((i for i, l in enumerate(lines) if _YOURS_RE.match(l)), None)
-    if at is None:
-        at = next((i for i, l in enumerate(lines)
-                   if _include_of(l)[1] and Path(_include_of(l)[0]).name in YOUR_RCS), None)
-        if at is None:
-            return len(lines)
-        while at and lines[at - 1].startswith('#') and not _include_of(lines[at - 1])[0]:
-            at -= 1
-    while at and not lines[at - 1].strip():
-        at -= 1
-    return at
-
-
-def _ordered_includes(before, after, updating=False):
-    """The lines of an rc file an installer changed, in the order they had: after's content, each include where it
-    was in before, new ones above yours. updating: an include that was off stays off."""
-    was_on = {p for p, on in map(_include_of, before) if on}
-    was = {p for p, _ in map(_include_of, before) if p}
-    now = {}
-    for line in after:
-        path, on = _include_of(line)
-        if path and (on or path not in now):
-            now[path] = line
-    left = collections.Counter(l for l in after if not _include_of(l)[0])
-    out = []
-    for line in before:
-        path, on = _include_of(line)
-        if not path:
-            if left[line]:
-                left[line] -= 1
-                out.append(line)
-        elif path in now:
-            turned_on = _include_of(now[path])[1] and not on
-            out.append(line if turned_on and (updating or path in was_on)
-                       else now[path] if turned_on or on != _include_of(now[path])[1] else line)
-    new = []
-    for line in after:
-        path, _ = _include_of(line)
-        if path and path not in was:
-            new.append(line)
-        elif not path and left[line]:
-            left[line] -= 1
-            new.append(line)
-    at = _yours_at(out)
-    return out[:at] + new + out[at:]
-
-
-@contextlib.contextmanager
-def _keeping_include_order(paths, updating=False):
-    """Around an installer: put the includes of .taskrc and included.rc back in order after it. A file whose
-    includes didn't change is left alone."""
-    def read(path):
-        try:
-            return path.read_text().splitlines(keepends=True)
-        except (OSError, UnicodeDecodeError):
-            return None
-
-    files = [Path(os.path.realpath(paths.taskrc)), paths.config_dir / 'included.rc']
-    for f in files:                              # an installer's `echo … >>` would join its line to an unfinished one
-        lines = read(f)
-        if lines and not lines[-1].endswith('\n'):
-            f.write_text(''.join(lines) + '\n')
-    old = {f: read(f) for f in files}
+def _read_lines(path):
+    """An rc file's lines, each with its newline; [] when it can't be read."""
     try:
-        yield
-    finally:
-        for f, before in old.items():
-            after = read(f)
-            if not before or after is None:
-                continue
-            if not updating and [l for l in before if _include_of(l)[0]] == [l for l in after if _include_of(l)[0]]:
-                continue
-            lines = _ordered_includes(before, after, updating)
-            if lines != after:
-                f.write_text(''.join(lines))
+        text = path.read_text()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return (text + '\n' * (not text.endswith('\n') and bool(text))).splitlines(keepends=True)
+
+
+class RcOrder:
+    """The rc files as they are, and in order: changes is {path: new text}, moved the includes that go to apps.rc."""
+
+    def __init__(self, paths, manifest, off=()):
+        self.taskrc = Path(os.path.realpath(paths.taskrc))
+        self.included, self.apps_rc = paths.config_dir / 'included.rc', paths.config_dir / 'apps.rc'
+        self.config_dir, self.home_task = paths.config_dir, Path.home() / '.task'
+        self.files = {Path(e['file']) for e in manifest.entries}
+        self.names = {e['app'] for e in manifest.entries}
+        main = _read_lines(self.taskrc)
+        self.placed = (self.apps_rc, True) in [_include_of(l, self.taskrc.parent) for l in main]
+        self.now = {}                                   # {path: on}, what apps.rc will include
+        for line in _read_lines(self.apps_rc):
+            path, on = _include_of(line, self.config_dir)
+            if path:
+                self.now[path] = on
+        self.moved, texts = [], {}
+        for f, lines in ((self.taskrc, main), (self.included, _read_lines(self.included))):
+            texts[f] = self._take_apps(f, lines)
+        for path in off:
+            if path in self.now:
+                self.now[path] = False
+        self.now = {p: on for p, on in self.now.items() if p.is_file()}
+        if not self.placed and self.now:
+            texts[self.taskrc] = f'# The apps\' configs, before everything of yours (tw --includes)\n' \
+                                 f'include {self.written(self.apps_rc)}\n\n' + texts[self.taskrc]
+        if self.now or self.placed:
+            texts[self.apps_rc] = APPS_RC_HEAD + ''.join(
+                f"{'' if self.now[p] else '#'}include {self.written(p)}\n"
+                for p in sorted(self.now, key=lambda p: (p.name.lower(), str(p))))
+        self.changes = {f: text for f, text in texts.items() if text != (f.read_text() if f.is_file() else '')
+                        and text != ''.join(_read_lines(f))}
+
+    def written(self, path):
+        """~/.task/… in the usual place, as every station that shares it can read that."""
+        try:
+            return f'~/.task/{path.relative_to(self.home_task)}'
+        except ValueError:
+            return str(path)
+
+    def is_apps(self, path):
+        """Whether an installed app's config: as the manifest says, else by its name (older installers list less)."""
+        return path.name not in YOUR_RCS and path != self.included and path != self.apps_rc and \
+            (path in self.files or path.parent == self.config_dir and path.stem in self.names)
+
+    def _take_apps(self, f, lines):
+        """f's text without the apps' includes, which go in now."""
+        out, taken = [], False
+        for i, line in enumerate(lines):
+            if _YOURS_RE.match(line):
+                return ''.join(out + lines[i:])
+            path, on = _include_of(line, f.parent)
+            if path and self.is_apps(path):
+                self.now[path] = on or self.now.get(path, False)
+                self.moved.append(path)
+                taken = True
+            elif not (taken and not line.strip() and (not out or not out[-1].strip())):
+                out.append(line)
+                taken = False
+        return ''.join(out)
+
+    def write(self):
+        """apps.rc before the file that includes it: a task command in between must find it."""
+        for f in sorted(self.changes, key=lambda f: (f != self.apps_rc, f == self.included)):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(self.changes[f])
+
+    def snapshot(self):
+        return {f: f.read_bytes() if f.is_file() else None for f in (self.apps_rc, self.taskrc, self.included)}
+
+    @staticmethod
+    def restore(snapshot):
+        """Back as it was; a file that wasn't there goes last, when nothing includes it any more."""
+        for f, data in snapshot.items():
+            if data is not None:
+                f.write_bytes(data)
+        for f, data in snapshot.items():
+            if data is None and f.is_file():
+                f.unlink()
+
+    def differences(self):
+        """[(setting, value now, value then)] as task itself reads both; None when it can't."""
+        def show(taskrc):
+            r = subprocess.run(['task', 'rc.hooks=off', 'rc.gc=off', '_show'], env={**os.environ, 'TASKRC': str(taskrc)},
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            return dict(l.split('=', 1) for l in r.stdout.splitlines() if '=' in l) if r.returncode == 0 else None
+
+        with tempfile.TemporaryDirectory(prefix='tw-includes-') as d:
+            trial = {f: Path(d) / n for f, n in ((self.taskrc, 'taskrc'), (self.included, 'included.rc'),
+                                                 (self.apps_rc, 'apps.rc'))}
+            for f, copy in trial.items():
+                lines = self.changes[f].splitlines(keepends=True) if f in self.changes else _read_lines(f)
+                copy.write_text(''.join(self._trial_line(l, f.parent, trial) for l in lines))
+            try:
+                now, then = show(self.taskrc), show(trial[self.taskrc])
+            except OSError:
+                return None
+        if now is None or then is None:
+            return None
+        return [(k, now.get(k, ''), then.get(k, '')) for k in sorted({*now, *then}) if now.get(k) != then.get(k)]
+
+    @staticmethod
+    def _trial_line(line, folder, trial):
+        path, on = _include_of(line, folder)
+        if not on:
+            return line
+        path = trial.get(path) or _include_target(_INCLUDE_LINE_RE.match(line).group(2), folder / 'x') or path
+        return f'include {path}\n'
 
 
 def _repair_after_remove(paths, app_name):
@@ -1938,8 +1994,11 @@ class AppManager:
         if mf.exists():
             Manifest(mf)._save(local=True)
         try:
-            with _keeping_include_order(self.paths):
-                result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env())
+            for f in (Path(os.path.realpath(self.paths.taskrc)), self.paths.config_dir / 'included.rc'):
+                text = ''.join(_read_lines(f))      # `echo … >>` would join its line to an unfinished one
+                if text and text != f.read_text():
+                    f.write_text(text)
+            result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env())
             return result.returncode == 0
         except OSError as e:
             print(f"[tw] [X] Error running installer: {e}")
@@ -1947,6 +2006,83 @@ class AppManager:
         finally:
             if mf.exists():
                 Manifest(mf)._save()
+
+    def _rc_order(self, off=()):
+        return RcOrder(self.paths, Manifest(self.paths.manifest_file), off)
+
+    def _order_includes(self, before, off=()):
+        """After an installer: the apps' includes to apps.rc. A setup that has them elsewhere from before is
+        moved by tw --includes, which asks; never in passing."""
+        order = self._rc_order(off)
+        if order.placed or not before.moved:
+            order.write()
+        elif order.changes:
+            print("[tw] [!] The apps' configs are included among your own settings, where the last one read wins:")
+            print("[tw]     tw --includes puts them in order (it asks first)")
+
+    def show_includes(self, dry_run=False):
+        """tw --includes: the order the rc files are read in, put right if it isn't."""
+        order = self._rc_order()
+
+        def names(paths):
+            return textwrap.fill(' '.join(paths) or 'none', 100, initial_indent='       ', subsequent_indent='       ')
+
+        def yours(f, skip=()):
+            return [('' if on else '#') + p.name for l in _read_lines(f) for p, on in [_include_of(l, f.parent)]
+                    if p and on and p not in skip and p not in order.moved]
+
+        apps = [('' if order.now[p] else '#') + p.name for p in sorted(order.now, key=lambda p: p.name.lower())]
+        local = self.paths.task_dir / 'local.rc'
+        own = (order.apps_rc, order.included, local)
+        print("Taskwarrior reads these in turn, and the last to set something wins"
+              + (":" if not order.changes else " (once in order):"))
+        print(f"  1  the apps', from {order.written(order.apps_rc)}, which tw writes\n{names(apps)}")
+        print(f"  2  your settings in .taskrc, and what it includes\n{names(yours(order.taskrc, own))}")
+        print(f"  3  yours, from {order.written(order.included)}\n{names(yours(order.included))}")
+        if local.name in yours(order.taskrc):
+            print("  4  this station's own: local.rc")
+        if not order.changes:
+            print("[tw] [OK] In order")
+            return True
+        print(f"[tw] To do: {len(order.moved)} include(s) from .taskrc and included.rc to apps.rc")
+        diff = order.differences()
+        if diff is None:
+            print("[tw] [X] task can't read the config as it is, or as it would be: nothing changed")
+            return False
+        if diff:
+            print(f"[tw] [!] {len(diff)} setting(s) would get another value (an app's file was read after yours, or yours after it):")
+            for key, now, then in diff:
+                print(f"       {key}\n         now   {now or '(not set)'}\n         then  {then or '(not set)'}")
+        else:
+            print("[tw] [OK] Every setting keeps its value (compared with task _show)")
+        if dry_run:
+            return True
+        if not sys.stdin.isatty():
+            print("[tw] No terminal to ask; nothing changed")
+            return True
+        if not self.may_change_here('order', 'the includes'):
+            return False
+        try:
+            answer = input(f"[tw] Go ahead? {'[y/N]' if diff else '[Y/n]'}: ").strip().lower()
+        except EOFError:
+            answer = 'n'
+        if not (answer == 'y' or not answer and not diff):
+            print("[tw] Nothing changed")
+            return True
+        old = order.snapshot()
+        backup = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state') / 'tw' / \
+            f"includes-{datetime.now():%Y%m%d-%H%M%S}"
+        backup.mkdir(parents=True)
+        for f, data in old.items():
+            if data is not None:
+                (backup / f.name.lstrip('.')).write_bytes(data)
+        order.write()
+        if self._rc_order().changes or self._rc_order().differences() != []:
+            order.restore(old)
+            print("[tw] [X] That didn't come out as planned: everything is back as it was")
+            return False
+        print(f"[tw] [+] In order. The files as they were: {backup}")
+        return True
 
     def install(self, app_name, dry_run=False, stage_dir=None):
         """Install an application with its installer, run from a folder holding its files (so the
@@ -1985,9 +2121,11 @@ class AppManager:
                         print(f"[tw]   {filename} -> {dest or str(self._get_target_dir(file_type, filename)) + '/'}")
                 return True
 
+            before = self._rc_order()
             if self._run_installer(installer_path, 'install'):
                 print(f"[tw] [+] Installed: {app_name}")
                 self._claim(app_name)
+                self._order_includes(before)
                 if not stage_dir or own_stage:      # tw -u prints these once, after the update
                     self._station_notes(app_name)
                 return True
@@ -2100,6 +2238,16 @@ class AppManager:
         links = {f: os.readlink(f) for f in shared if f.is_symlink()}
         modes = {f: f.stat().st_mode for f in keep}
 
+        # Its includes go before its files: with one missing, task doesn't start
+        before = self._rc_order()
+        apps_rc = before.apps_rc
+        old_apps_rc = apps_rc.read_text() if before.placed and apps_rc.is_file() else None
+        if old_apps_rc is not None:
+            mine = {Path(f) for f in self.manifest.get_files(app_name)} | {self.paths.config_dir / f'{app_name}.rc'}
+            taken = [l for l in _read_lines(apps_rc) if _include_of(l, apps_rc.parent)[0] in mine]
+            if taken:
+                apps_rc.write_text(''.join(l for l in _read_lines(apps_rc) if l not in taken))
+
         debug(f"AppManager.remove: Getting installer for {app_name}", 2)
         installer_path = self.registry.get_installer(app_name)
         if installer_path:
@@ -2110,6 +2258,9 @@ class AppManager:
                     shutil.rmtree(installer_path.parent, ignore_errors=True)
                 self._put_back(keep, links, modes)
             if not ok:
+                if old_apps_rc is not None:
+                    apps_rc.write_text(old_apps_rc)
+                    _repair_after_remove(self.paths, app_name)
                 print(f"[tw] [X] Removal failed: {app_name}")
                 return False
         else:
@@ -2126,6 +2277,11 @@ class AppManager:
 
         self.manifest = Manifest(self.paths.manifest_file)     # the installer may have edited it
         self.manifest.remove_app(app_name)
+        if old_apps_rc is not None:
+            kept = [l for l in taken if _include_of(l, apps_rc.parent)[0].is_file()]    # the installer keeps the config
+            if kept:
+                apps_rc.write_text(''.join(_read_lines(apps_rc) + kept))
+            self._order_includes(before)
         _repair_after_remove(self.paths, app_name)
         print(f"[tw] [+] Removed: {app_name}")
         return True
@@ -2204,8 +2360,15 @@ class AppManager:
         # (tw2nb lost its settings this way, 2026-11-03). Keep it across the update.
         user_config = self._user_config(app_name)
 
-        with _keeping_include_order(self.paths, updating=True):
-            return self._swap(app_name, meta, old_version, new_version, stage_dir, backup_dir, backup_manifest, user_config)
+        before = self._rc_order()
+        includes, off = before.snapshot(), [p for p, on in before.now.items() if not on]
+        ok = self._swap(app_name, meta, old_version, new_version, stage_dir, backup_dir, backup_manifest, user_config)
+        if ok:
+            self._order_includes(before, off)
+        else:
+            before.restore(includes)
+            _repair_after_remove(self.paths, app_name)
+        return ok
 
     def _swap(self, app_name, meta, old_version, new_version, stage_dir, backup_dir, backup_manifest, user_config):
         """update's second half: the old version out, the new one in, or the old one back."""
@@ -3209,6 +3372,26 @@ Safety:
 
 Example:
   tw --remove recurrence-overhaul
+""",
+    'includes': """
+The Order of Your Settings (tw --includes)
+==========================================
+
+Taskwarrior reads .taskrc and the files it includes in turn. When two set the same thing, the last one
+wins. tw keeps them in this order:
+
+  1. ~/.task/config/apps.rc     the configs of installed apps, by name; only tw writes it
+  2. .taskrc                    your settings
+  3. ~/.task/config/included.rc your own files: reports.rc, urgency.rc, ...
+  4. ~/.task/local.rc           this station's own
+
+Usage:
+  tw --includes             Show the order; if it isn't so yet, offer to put it right
+  tw --includes --dry-run   Only show
+
+It says which settings would get another value, asks, and keeps a backup in ~/.local/state/tw.
+After that every install, update and remove keeps it. To switch an app's config off, put a # in front
+of its line in apps.rc, or use tw-tweak's Hooks tab: an update leaves it off.
 """,
     'verify': """
 Package Verification (tw --verify)
@@ -5085,6 +5268,9 @@ def main():
             # No app specified: --info (show all, optionally filtered by tags)
             return 0 if app_manager.show_info_all(tag_filter) else 1
     
+    if args.includes:
+        return 0 if app_manager.show_includes(dry_run=args.dry_run) else 1
+
     if args.verify:
         show_dev_mode_if_needed()
         return 0 if app_manager.verify(args.verify) else 1
