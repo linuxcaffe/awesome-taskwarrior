@@ -1,0 +1,21 @@
+# fzf.meta
+# Find a task as you type, and act on it (tw fzf garden, tw +work fzf); needs fzf
+
+name=fzf
+version=0.1.0
+type=wrapper
+description=Find a task as you type, and act on it (tw fzf garden, tw +work fzf); needs fzf
+repo=https://github.com/linuxcaffe/tw-fzf
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-fzf/main
+files=tw-fzf:script,tw_tasks.py:script,README.md:doc
+tags=fzf, fuzzy, find, search, picker, select
+
+checksums=1a7c76c777fa0ec1ffe81d61d2d71892f313a81d05b65eac5ce9ba85378200e8,e9e1c450ca8420f4d3c4d130b06b411640ea07ac5e76d4662a3843347ba87bae,15b5249e22282e6e08568f0c649a089f7b51948740853da95227dedd7d71b54d
+
+author=linuxcaffe + Claude
+license=MIT
+requires_taskwarrior=2.6.0
+
+wrapper.1.keyword=fzf
+wrapper.1.script=tw-fzf
+wrapper.1.type=command
