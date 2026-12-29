@@ -2,7 +2,7 @@
 # Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match
 
 name=need-priority
-version=0.7.1
+version=0.7.2
 type=hook
 description=Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match
 repo=https://github.com/linuxcaffe/tw-need_priority-hook
@@ -11,7 +11,7 @@ files=on-add_need-priority.py:hook,on-modify_need-priority.py:hook,on-exit_need-
 included=need.rc
 tags=priority,needs,focus,hook
 
-checksums=41e371e5af77e1c96279ce45ae92aea901ee4b961afd404bd782b6b00443dc2e,bfacdb607c1612697f1cc611737ef88d6fb324c1b4cbbf41c7aad54469cccb50,c10e6f61c62a3f7e60eed232ce793ebe5a542cd85a6305e2ba053a555d1deb4e,1eaba20b42f4a0cab20f72cb3740b9b74adc2b2dd4aaf32d5d34274ad2609cdf,fa93c67b484d620a28e4e11c532285b3d112def6842251f46d4d253bdeba14b3,ab98f89798f965e27638829357f693c500bc02902614f29caedf479e130e20b9
+checksums=ab02b5cfa2486e4267dd6d927d5a85e81a8caa8e689fba7f158476032f2992c0,4134777f543ba3cae2dcda3bce54473cd703cc2bfa831e071e993afc3faf13c5,3e8464d267d89272fe8782d9077a4a0b6086384c9fb289851e3d429d3aa7ea88,1eaba20b42f4a0cab20f72cb3740b9b74adc2b2dd4aaf32d5d34274ad2609cdf,c7f9b7d21e14c3378250ac485bfbb9faeb43977ee44f604b1b1c72886721622c,ab98f89798f965e27638829357f693c500bc02902614f29caedf479e130e20b9
 
 author=Designed by linuxcaffe, implemented by Claude Sonnet 4.5
 license=MIT

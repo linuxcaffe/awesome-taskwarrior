@@ -154,7 +154,7 @@ tw> :q
 - [hledger-add](https://github.com/linuxcaffe/tw-hledger-add-hook) v0.1.5 — Runs hledger add when a +txn or +acct task (or one starting "pay" or "buy") is done, pre-filled from the task, and annotates the task with the entry
 - [nb-plugins](https://github.com/linuxcaffe/nb-plugins) v1.3.1 — Plugins for nb: cal (a calendar), grep, send, and tw (task notes, nb tw); installs them into nb
 - [nbnotes](https://github.com/linuxcaffe/tw-nbnotes-hook) v1.1.2 — Task notes in nb: a bare nb: annotation gets the task its own note, made at once, and a linked note keeps the task's status
-- [need-priority](https://github.com/linuxcaffe/tw-need_priority-hook) v0.7.1 — Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match
+- [need-priority](https://github.com/linuxcaffe/tw-need_priority-hook) v0.7.2 — Replaces pri:H/M/L with pri:1-6, after Maslow's hierarchy of needs, with filters to match
 - [recurrence-overhaul](https://github.com/linuxcaffe/tw-recurrence_overhaul-hook) v3.3.2 — Replaces Taskwarrior's recurrence with periodic and chained recurrences that carry due, scheduled, wait and until
 - [smart-nag](https://github.com/linuxcaffe/tw-smart-nag-hook) v1.4.0 — Shows nag messages built from conditions you configure
 - [stop-started](https://github.com/linuxcaffe/tw-stop-started-hook) v1.1.0 — Stops other active tasks when a new one is started, so one task is active at a time
