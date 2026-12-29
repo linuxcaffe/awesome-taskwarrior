@@ -90,7 +90,7 @@ tw -I subtask        # a checklist in a task becomes real tasks when you start i
 | `tw -r subtask` | take it out again |
 
 Updates are safe: the new version is downloaded and checked before the old one is touched, and your own settings are
-kept.
+kept, and keep the last word.
 
 **More than one device?** [gittw](https://github.com/linuxcaffe/gittw) keeps them the same, through a private git
 repository of your own. Its guide starts with setting that up. For an Android phone, go on to

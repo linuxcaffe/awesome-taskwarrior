@@ -205,6 +205,11 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   `:config` that sets native keys anyway, warning you to declare it, and takes an older include of a
   discrete config out (active or commented). A per-station override in `local.rc` reaches a discrete
   app only if the app reads `local.rc` itself (mobilize does).
+- **Include order: what apps set, then what's the user's.** Taskwarrior reads includes in order and the last value
+  wins. `tw` (2.28.0) keeps that around every installer: an update leaves each include where it was, on or off,
+  and a new one goes above the user's own: above a line starting `# Yours` in `included.rc` (or `.taskrc`), else
+  above the first of `urgency.rc`, `reports.rc`, `indicators.rc` (tw-tweak's) and `local.rc`, which comes last.
+  So an installer just appends its include. Order between apps shouldn't matter: don't set a key another app sets.
 - **Never leave a dangling `include`.** Taskwarrior refuses to start if an included file is missing, and so
   does every client. An installer's `remove` deletes the include with the file, or keeps both. `tw -r`
   (2.10.2+) comments out any include left dangling after a remove, as a safety net; `taskutil config check`

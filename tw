@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.27.0
+Version: 2.28.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,15 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.28.0:
+- Fixed: tw -u moved an app's `include` to the end, so its file was read after yours and won: a report or an
+  urgency of your own went back to the app's. Every include now stays where it was, and one you switched off
+  stays off
+- Added: a new app's include goes above your own files: above a line starting `# Yours` if there is one, else
+  above the first of urgency.rc, reports.rc, indicators.rc and local.rc
+- Fixed: an app's `include` was joined to the last line of a .taskrc that had no newline at its end
+- Tests: tests/test_tw_include_order.py
 
 Updates in v2.27.0:
 - Changed: on a station with a local.rc, the cmx set and its filters (cmx.contexts, context.cmx*) are kept
@@ -369,13 +378,14 @@ import shutil
 import shlex
 import readline
 import uuid
+import collections
 import contextlib
 import json
 import tempfile
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.27.0"
+VERSION = "2.28.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1714,6 +1724,98 @@ def repair_dangling_includes(taskrc, note='tw', _seen=None):
     return fixed
 
 
+# Taskwarrior reads includes in order and the last value wins, so the order is: what apps set, then what's yours
+# (tw-tweak writes these; anything below a line starting `# Yours` counts too).
+YOUR_RCS = ('urgency.rc', 'reports.rc', 'indicators.rc', 'local.rc')
+_YOURS_RE = re.compile(r'^#\s*yours\b', re.I)
+_INCLUDE_LINE_RE = re.compile(r'^\s*(#\s*)?include\s+(\S+)')
+
+
+def _include_of(line):
+    """(path, on) of an include line, commented out or not; (None, False) for any other."""
+    m = _INCLUDE_LINE_RE.match(line)
+    return (os.path.expanduser(m.group(2)), not m.group(1)) if m else (None, False)
+
+
+def _yours_at(lines):
+    """Where an app's include goes: above what's yours and the comment on it; else at the end."""
+    at = next((i for i, l in enumerate(lines) if _YOURS_RE.match(l)), None)
+    if at is None:
+        at = next((i for i, l in enumerate(lines)
+                   if _include_of(l)[1] and Path(_include_of(l)[0]).name in YOUR_RCS), None)
+        if at is None:
+            return len(lines)
+        while at and lines[at - 1].startswith('#') and not _include_of(lines[at - 1])[0]:
+            at -= 1
+    while at and not lines[at - 1].strip():
+        at -= 1
+    return at
+
+
+def _ordered_includes(before, after, updating=False):
+    """The lines of an rc file an installer changed, in the order they had: after's content, each include where it
+    was in before, new ones above yours. updating: an include that was off stays off."""
+    was_on = {p for p, on in map(_include_of, before) if on}
+    was = {p for p, _ in map(_include_of, before) if p}
+    now = {}
+    for line in after:
+        path, on = _include_of(line)
+        if path and (on or path not in now):
+            now[path] = line
+    left = collections.Counter(l for l in after if not _include_of(l)[0])
+    out = []
+    for line in before:
+        path, on = _include_of(line)
+        if not path:
+            if left[line]:
+                left[line] -= 1
+                out.append(line)
+        elif path in now:
+            turned_on = _include_of(now[path])[1] and not on
+            out.append(line if turned_on and (updating or path in was_on)
+                       else now[path] if turned_on or on != _include_of(now[path])[1] else line)
+    new = []
+    for line in after:
+        path, _ = _include_of(line)
+        if path and path not in was:
+            new.append(line)
+        elif not path and left[line]:
+            left[line] -= 1
+            new.append(line)
+    at = _yours_at(out)
+    return out[:at] + new + out[at:]
+
+
+@contextlib.contextmanager
+def _keeping_include_order(paths, updating=False):
+    """Around an installer: put the includes of .taskrc and included.rc back in order after it. A file whose
+    includes didn't change is left alone."""
+    def read(path):
+        try:
+            return path.read_text().splitlines(keepends=True)
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    files = [Path(os.path.realpath(paths.taskrc)), paths.config_dir / 'included.rc']
+    for f in files:                              # an installer's `echo … >>` would join its line to an unfinished one
+        lines = read(f)
+        if lines and not lines[-1].endswith('\n'):
+            f.write_text(''.join(lines) + '\n')
+    old = {f: read(f) for f in files}
+    try:
+        yield
+    finally:
+        for f, before in old.items():
+            after = read(f)
+            if not before or after is None:
+                continue
+            if not updating and [l for l in before if _include_of(l)[0]] == [l for l in after if _include_of(l)[0]]:
+                continue
+            lines = _ordered_includes(before, after, updating)
+            if lines != after:
+                f.write_text(''.join(lines))
+
+
 def _repair_after_remove(paths, app_name):
     taskrc = Path(os.environ.get('TASKRC') or paths.taskrc)
     for item in repair_dangling_includes(taskrc, note=f'tw -r {app_name}'):
@@ -1836,7 +1938,8 @@ class AppManager:
         if mf.exists():
             Manifest(mf)._save(local=True)
         try:
-            result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env())
+            with _keeping_include_order(self.paths):
+                result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env())
             return result.returncode == 0
         except OSError as e:
             print(f"[tw] [X] Error running installer: {e}")
@@ -2101,6 +2204,11 @@ class AppManager:
         # (tw2nb lost its settings this way, 2026-11-03). Keep it across the update.
         user_config = self._user_config(app_name)
 
+        with _keeping_include_order(self.paths, updating=True):
+            return self._swap(app_name, meta, old_version, new_version, stage_dir, backup_dir, backup_manifest, user_config)
+
+    def _swap(self, app_name, meta, old_version, new_version, stage_dir, backup_dir, backup_manifest, user_config):
+        """update's second half: the old version out, the new one in, or the old one back."""
         # Step 3: Remove old version via installer. If that fails, stop: installing on top of a
         # half-removed version leaves two versions' files and manifest lines.
         print(f"[tw] Removing v{old_version}...")
