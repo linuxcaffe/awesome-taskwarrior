@@ -77,7 +77,7 @@ Now add a part. Any of these is a good first one:
 
 ```bash
 tw -I tw-tweak       # then: tw tweak     change colors, reports and settings, and see the result as you go
-tw -I tw-web         # your tasks in the browser: list, Kanban, agenda and calendar
+tw -I tw-web         # your tasks in the browser: list, Kanban, agenda, calendar and dashboard
 tw -I subtask        # a checklist in a task becomes real tasks when you start it
 ```
 
