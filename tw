@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.29.2
+Version: 2.30.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,12 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.30.0:
+- Added: Taskwarrior 2.7's pager.info and pager.report. Where one is set, tw -p switches it off for once (tw -p 42),
+  as task pages by itself; anywhere else -p pages as before. A report that goes through filter wrappers (clog) is
+  paged after the last of them. tw --timing doesn't page
+- Tests: tests/test_tw_pager.py
 
 Updates in v2.29.2:
 - Changed: without Taskwarrior, "task executable not found" says what installs it: tw -I taskwarrior. So does
@@ -390,6 +396,7 @@ import os
 import re
 import subprocess
 import argparse
+import signal
 from typing import NamedTuple
 from pathlib import Path
 from datetime import datetime, timezone
@@ -405,7 +412,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.29.2"
+VERSION = "2.30.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -858,6 +865,21 @@ def _is_tw_flag(arg):
 NO_TASK = "[tw] Error: task executable not found. To install Taskwarrior: tw -I taskwarrior"
 
 
+# Overrides that switch off task's own pager (2.7); 2.6 ignores them
+NO_PAGER = ['rc.pager.info=', 'rc.pager.report=']
+
+
+@contextlib.contextmanager
+def ctrl_c_is_theirs():
+    """Ctrl-C is for the programs tw runs meanwhile (a pager lives on, task stops), as in a shell.
+    A handler, not SIG_IGN, which they would inherit."""
+    old = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, old)
+
+
 def run_task(args, **kwargs):
     """subprocess.run of `task args` (kwargs as for subprocess.run; check defaults to False).
     argv[0] stays 'task' while the binary found on PATH runs: task derives its own path from
@@ -1275,7 +1297,7 @@ class WrapperManager:
             return str(candidate)
         return None
 
-    def run_through_filters(self, task_args, debug_wrapper=False, report=None):
+    def run_through_filters(self, task_args, debug_wrapper=False, report=None, pager=''):
         """Run a report through the filter wrappers: task | filter1 | filter2 ... | stdout.
 
         task sees the kind of stdout tw has: a terminal of the same size (a PTY), so colour, width
@@ -1284,7 +1306,8 @@ class WrapperManager:
         filters together, to keep their order.
 
         Filters get TW_REPORT and TW_TASK_ARGS (JSON). One that isn't installed is skipped, with a
-        note on stderr. Returns task's exit code.
+        note on stderr. pager, a shell command (pager.report), comes after the last filter: task
+        can't page here, its terminal isn't the one the keys come from. Returns task's exit code.
         """
         import pty
         import select as _select
@@ -1322,9 +1345,10 @@ class WrapperManager:
         env['TW_TASK_ARGS'] = json.dumps(task_args)
         sys.stdout.flush()
         procs, stdin = [], subprocess.PIPE
-        for i, script_path in enumerate(resolved):
-            last = i == len(resolved) - 1
-            p = subprocess.Popen([script_path], stdin=stdin,
+        chain = [[script_path] for script_path in resolved] + ([['/bin/sh', '-c', pager]] if pager else [])
+        for i, argv in enumerate(chain):
+            last = i == len(chain) - 1
+            p = subprocess.Popen(argv, stdin=stdin,
                                  stdout=None if last else subprocess.PIPE, env=env)
             if procs:
                 procs[-1].stdout.close()    # the next filter has it
@@ -3987,6 +4011,34 @@ def attach_file_to_task(task_id):
         print(f"[tw] Error attaching file: {e}", file=sys.stderr)
         return 1
 
+def _own_pager(kind, name, vocab):
+    """The pager task itself shows this command in (Taskwarrior 2.7: pager.info, pager.report), or
+    ''. 2.6 ignores those settings, so its version is asked, but only where one is set."""
+    key = 'pager.info' if name == 'information' else 'pager.report' if kind == 'report' else None
+    pager = (vocab or {}).get(key, '')
+    if not pager:
+        return ''
+    r = run_task(['--version'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
+    version = re.match(r'(\d+)\.(\d+)', r.stdout or '')
+    return pager if version and (2, 7) <= tuple(map(int, version.groups())) < (3, 0) else ''
+
+
+def _pager_off(args):
+    """Whether args switch pager.report off for once (rc.pager.report=)."""
+    words = args[:args.index('--')] if '--' in args else args
+    return any(re.fullmatch(r'rc\.pager\.report[=:]', a) for a in words)
+
+
+def pager_flag(task_args):
+    """tw -p: the other way round from what task does by itself. Paged, or, where task has a pager
+    set for this command, not paged."""
+    vocab = _task_vocab()
+    # With tw.ui=vit a report opens in vit, so -p still means: page it
+    if _interactive() and _own_pager(*command_of(task_args, vocab), vocab) and not _vit_wanted(task_args):
+        return pass_through_to_task(NO_PAGER + list(task_args))
+    return run_with_pager(task_args)
+
+
 def run_with_pager(task_args):
     """`task ARGS | less -R -X`, with colour forced, the terminal's width, and the reports' limits
     lifted. task's stderr is dropped (its notices would land in the pager). Returns the pager's
@@ -4043,6 +4095,8 @@ def _task_vocab():
                 pass
         elif key == 'default.command':
             vocab['default'] = value
+        elif key in ('pager.info', 'pager.report'):
+            vocab[key] = value
     return vocab
 
 
@@ -4129,7 +4183,7 @@ def run_with_timing(args):
     try:
         # stdout and stdin stay the terminal's, so task's confirmation prompts show and can be
         # answered; only stderr (Hook:/Perf lines, [timing] reports) is captured.
-        result = run_task(['rc.debug.hooks=1'] + args, stderr=subprocess.PIPE, text=True, env=env)
+        result = run_task(['rc.debug.hooks=1'] + NO_PAGER + args, stderr=subprocess.PIPE, text=True, env=env)
     except Exception as e:
         print(f"[tw] Error running task: {e}", file=sys.stderr)
         return 1
@@ -4282,9 +4336,10 @@ def pass_through_to_task(args, debug_wrapper=False):
     # Pre-exec wrappers: run before task so they can patch config before task
     # reads it. run_pre_exec() returns None to abort, [] if none registered.
     # What task will run (one `task _show`, about 20 ms), only when a wrapper wants to know
-    kind, name = (None, None)
+    kind, name, vocab = (None, None, None)
     if wrapper_mgr.get_pre_exec() or wrapper_mgr.get_filters():
-        kind, name = command_of(args, _task_vocab())
+        vocab = _task_vocab()
+        kind, name = command_of(args, vocab)
     report = name if kind == 'report' else ''
 
     ran_pre_exec = []
@@ -4296,9 +4351,15 @@ def pass_through_to_task(args, debug_wrapper=False):
     try:
         # Filter wrappers: reports only, and only where someone looks at them
         if report and wrapper_mgr.get_filters() and _filters_wanted(args):
-            return wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report)
+            pager = ''
+            if _interactive() and not _pager_off(args):
+                pager = _own_pager(kind, name, vocab)
+            with ctrl_c_is_theirs() if pager else contextlib.nullcontext():
+                return wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report, pager=pager)
 
-        return run_task(args, env=wrapper_mgr.task_env).returncode
+        with ctrl_c_is_theirs():
+            rc = run_task(args, env=wrapper_mgr.task_env).returncode
+        return 130 if rc == -signal.SIGINT else rc
 
     except Exception as e:
         print(f"[tw] Error executing task: {e}")
@@ -4892,6 +4953,7 @@ def show_help():
     print("\nPager and Attach:")
     row("-p",          "--pager",                "Page default report")
     row("-p list",     "--pager list",           "Use pager for long output")
+    row("-p 42",       "--pager 42",             "Or don't, if task pages it itself (pager.info, 2.7)")
     row("-p next +work","",                      "Page through filtered report")
     row("-A 42",       "--attach 42",            "Attach file to task using ranger")
     # Context and dot-shortcut sections use wider command column
@@ -5134,10 +5196,10 @@ def main():
     # Handle pager - if set, use pager for remaining task command
     if args.pager:
         if remaining:
-            return run_with_pager(remaining)
+            return pager_flag(remaining)
         else:
             # No command given - use default report
-            return run_with_pager([])
+            return pager_flag([])
     
     if args.shell:
         # Parse trailing arguments after --shell

@@ -134,7 +134,8 @@ tw +work proj:acme> :pop
 tw> :q
 ```
 
-**And also:** `tw -p list` shows a long list a page at a time, `tw -A 42` attaches a file to task 42 (it needs
+**And also:** `tw -p list` shows a long list a page at a time (with Taskwarrior 2.7's `pager.info` or `pager.report` set,
+task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches a file to task 42 (it needs
 `ranger`), and `Tab` completes commands in bash, zsh and fish. `tw -h` has the rest.
 
 ---
