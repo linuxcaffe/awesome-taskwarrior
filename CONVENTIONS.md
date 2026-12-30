@@ -367,3 +367,29 @@ group.dev.auto = project:tw, desc.has:gittw, +dev
   from every fresh install (2026-12-28).
 - **Order:** wikitags (`aa-`) adds tags, then `on-add_auto.py`, then need-priority, then gittw (`zz-`), so each sees what
   the ones before it filled in.
+
+## 14. Task info in a pager
+
+Taskwarrior 2.7 shows `task 42 info` in the pager that `pager.info` names (`less -FRX`), and reports in
+`pager.report`'s; both are empty by default, and 2.6 ignores them (2026-12-30). An app gets this for free if it:
+
+- **Runs `task` on the real terminal**, with stdout inherited. Captured output (a pipe, or a pseudo-terminal that isn't
+  `task`'s controlling one) is never paged, so previews and parsers need no change.
+- **Gives its own terminal its real size** (`TIOCSWINSZ`, before `task` starts). With 24 rows claimed and 14 shown, the
+  top of the info scrolls away: tw-web's console did that.
+- **Doesn't ask for a key after the pager.** Just dropping "press any key" won't do: `less -F` leaves at once when the
+  text fits, and it would flash by. Where the setting is `less`, on 2.7, override it for that call:
+
+  ```
+  rc.pager.info=less -FRX -+F && : > <file>
+  ```
+
+  `-+F` makes `less` wait even for a short text. If `<file>` is there afterwards, it was read and left with `q`:
+  go on. If not (another pager, or it failed), ask for the key as before. It's one argument, not a shell line; quote
+  the file's name inside it. Check the version first: 2.6 would print the override and page nothing.
+- **Leaves Ctrl-C to the pager** while it runs. A Python parent that stops on it kills `task` under a live `less`
+  (`ctrl_c_is_theirs` in `tw`).
+- **Ends the pager when nobody is left to press `q`** (a closed browser tab): close its terminal.
+
+To skip the pager once: `rc.pager.info=`, or `tw -p 42`. Examples: `task_show_info` in vit's `cmds.pl`,
+`_waiting_pager` in tw-web's `app.py`.
