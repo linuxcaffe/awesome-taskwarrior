@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # ============================================================================
-# tw-web - Installer Script (hand-written)
+# tw-web - Installer Script
+# HANDCRAFTED: it clones the app; a generated one would only copy the README
 # A git clone of tw-web (GitHub, else Codeberg) in ~/.local/share/tw-web, with its Python packages.
 # A station whose local.rc names a checkout (tw-web.dir, or mobilize.web.dir) uses that one and never
 # touches it: that's a development copy, and maybe the live server.
@@ -12,7 +13,7 @@ set -euo pipefail
 # The manifest lists only the README under ~/.task: the clone is this station's, ~/.task is shared.
 # ============================================================================
 
-VERSION="2.2.1"
+VERSION="2.3.0"
 APPNAME="tw-web"
 BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-web/main"
 # GitHub first: everything public lives there; Codeberg is the backup (djp 2026-11-05)
