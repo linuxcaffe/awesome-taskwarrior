@@ -171,6 +171,14 @@ Install from a folder of git clones instead of GitHub (`tw --help from`):
 tw --from ~/dev --install app-name
 ```
 
+**Several apps at once**
+
+A recipe is a text file of apps and settings (`tw --help recipe`):
+```bash
+tw --recipe ./mine.recipe --dry-run
+tw --recipe ./mine.recipe
+```
+
 **Start fresh**
 ```bash
 rm -rf ~/.task/scripts/tw ~/.task/config/.tw_manifest

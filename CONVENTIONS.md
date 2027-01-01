@@ -209,7 +209,9 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   wins. `tw` (2.29.0) writes the apps' includes, by name, to `config/apps.rc`, which `.taskrc` includes first; then
   come `.taskrc`'s own settings, `included.rc` (the user's files, tw-tweak's too) and `local.rc`. An installer just
   appends its include to `included.rc`, else `.taskrc`, as before: `tw` moves it. A program that adds one itself
-  looks in `apps.rc` first. Order between apps doesn't matter: don't set a key another app sets.
+  looks in `apps.rc` first. Order between apps doesn't matter: don't set a key another app sets. `tw --recipe`
+  (2.32.0) writes a recipe's settings to `config/recipes.rc`, the last include in `apps.rc`: over the apps', under
+  the user's.
 - **Never leave a dangling `include`.** Taskwarrior refuses to start if an included file is missing, and so
   does every client. An installer's `remove` deletes the include with the file, or keeps both. `tw -r`
   (2.10.2+) comments out any include left dangling after a remove, as a safety net; `taskutil config check`

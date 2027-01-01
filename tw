@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.31.0
+Version: 2.32.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,15 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.32.0:
+- Added: tw --recipe NAME installs what a short text file lists: apps, and settings of Taskwarrior's. It shows what it
+  will do and asks (--yes doesn't). The settings go in ~/.task/config/recipes.rc, which apps.rc includes last, so they
+  win over the apps' and every setting of yours wins over them. Without a name it lists the recipes, those in
+  recipes/. With --from too. tw --help recipe
+- Fixed: tw -r commented out the include of a theme that is there, when Taskwarrior is in ~/.local (tw -I taskwarrior)
+  and keeps its themes there
+- Tests: tests/test_tw_recipe.py
 
 Updates in v2.31.0:
 - Added: tw --from FOLDER -I APP (and -u) takes the apps from a folder of clones (~/dev, a USB key), not from GitHub:
@@ -419,7 +428,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.31.0"
+VERSION = "2.32.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -853,6 +862,7 @@ TW_FLAGS = [
     Flag('',   '--includes',            'flag', 'Show the order rc files are read in, and put it right'),
     Flag('-l', '--list',                'flag', 'List installed/available applications', '[+/-tags]'),
     Flag('-p', '--pager',               'flag', 'Use pager for task output', '[cmd]', passthrough=True),
+    Flag('',   '--recipe',              'opt',  'Install a list of apps and settings (none: list them)', '[NAME]'),
     Flag('-R', '--readme',              'opt',  'List docs and man pages, or open one', '[APP]'),
     Flag('-r', '--remove',              'arg',  'Remove an application', 'APP', 'installed'),
     Flag('-s', '--shell',               'flag', 'Start interactive shell', '[cmd]',
@@ -864,6 +874,7 @@ TW_FLAGS = [
     Flag('-u', '--update',              'opt',  'Update an application (all if no name)', '[APP]', 'installed'),
     Flag('',   '--verify',              'arg',  'Verify application checksums', 'APP', 'installed'),
     Flag('-v', '--version',             'flag', 'Show tw and taskwarrior versions'),
+    Flag('',   '--yes',                 'flag', "Don't ask, with --recipe"),
     Flag('-V', '--vit',                 'flag', 'Open a report in vit', '[cmd]', passthrough=True),
 ]
 TW_SHORT_FLAGS = [f.short for f in TW_FLAGS if f.short and not f.hidden]
@@ -1572,15 +1583,19 @@ class RegistryManager:
         self.is_dev_mode = paths.is_dev_mode
         self._meta_cache = {}
         self._index = None          # {name: .meta text}, {} once it has failed
+        self._recipes = {}          # {name: .recipe text}, from the index
     
     def _remote_index(self):
         if self._index is None:
             self._index = {}
             data = _fetch(self.INDEX_URL)
             try:
-                metas = json.loads(data)['metas'] if data else {}
+                index = json.loads(data) if data else {'metas': {}}
+                metas = index['metas']
                 if isinstance(metas, dict):
                     self._index = metas
+                if isinstance(index.get('recipes'), dict):
+                    self._recipes = index['recipes']
             except (ValueError, KeyError, TypeError) as e:
                 debug(f"Registry index unreadable: {e}", 1)
             debug(f"Registry index: {len(self._index)} app(s)", 2)
@@ -1630,6 +1645,13 @@ class RegistryManager:
             text = data.decode() if data else None
         return MetaFile.from_text(text) if text is not None else None
     
+    def list_recipes(self):
+        """{name: text} of the registry's recipes (recipes/NAME.recipe)"""
+        if self.is_dev_mode:
+            return {p.stem: p.read_text() for p in sorted((self.paths.local_registry.parent / 'recipes').glob('*.recipe'))}
+        self._remote_index()
+        return self._recipes
+
     def get_installer(self, app_name, dest_dir=None):
         """Path to an app's installer: the local file in dev mode, else downloaded into dest_dir
         (a new temp dir when None; the caller removes it). None when there is none."""
@@ -1647,6 +1669,91 @@ class RegistryManager:
         installer.write_bytes(data)
         installer.chmod(0o755)
         return installer
+
+class Recipe:
+    """A setup in a text file: `use RECIPE`, `app APP`, and any other line a setting of Taskwarrior's, as
+    in .taskrc. The first comment says what it's for. use is followed here: apps and settings come in
+    the order Taskwarrior would read them, a used recipe's before the lines of the one that uses it."""
+
+    def __init__(self, name, registry):
+        self.registry = registry
+        self.apps = []              # in order, each once
+        self.sections = {}          # {recipe: [its setting lines]}, used ones first
+        self.description = ''
+        self._read(name, None, ())
+
+    @staticmethod
+    def about(text):
+        """(description, number of apps of its own) for the list"""
+        first = next((l.strip() for l in text.splitlines() if l.strip()), '')
+        return first.lstrip('# ').strip() if first.startswith('#') else '', \
+            sum(1 for l in text.splitlines() if l.split()[:1] == ['app'])
+
+    @staticmethod
+    def _is_file(name):
+        return '/' in name or name.endswith('.recipe')
+
+    def _read(self, name, folder, chain):
+        """folder: that of the recipe file that uses this one; None at the start and in the registry's."""
+        if self._is_file(name):
+            if chain and folder is None:
+                raise ValueError(f"{chain[-1]}: a recipe of the registry can't use a file ({name})")
+            path = Path(os.path.abspath((folder or Path()) / Path(name).expanduser()))
+            try:
+                text = path.read_text()
+            except (OSError, UnicodeDecodeError) as e:
+                raise ValueError(f"Can't read {name}: {getattr(e, 'strerror', None) or e}")
+            label, folder = _portable(str(path)), path.parent
+        else:
+            text, label, folder = self.registry.list_recipes().get(name), name, None
+            if text is None:
+                raise ValueError(f"No recipe {name} in the registry (tw --recipe lists them; a file of yours: ./{name}.recipe)")
+        if label in chain:
+            raise ValueError(f"These use each other: {' -> '.join((*chain, label))}")
+        if label in self.sections:
+            return
+        if not chain:
+            self.label, self.description = label, self.about(text)[0]
+        settings = []
+        for n, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+            words = re.split(r'\s#', line, maxsplit=1)[0].split()
+            if not line or line.startswith('#'):
+                continue
+            if words[0] == 'use' and len(words) == 2:
+                self._read(words[1], folder, (*chain, label))
+            elif words[0] == 'app' and len(words) == 2:
+                if words[1] not in self.apps:
+                    self.apps.append(words[1])
+            elif re.match(r'include\s+\S|[^\s=#]+\s*=', line):
+                settings.append(line)
+            else:
+                raise ValueError(f"{label}, line {n}: not `use RECIPE`, `app APP` or a setting: {line}")
+        self.sections[label] = settings
+
+
+RECIPES_RC_HEAD = """\
+# Written by tw --recipe: the settings of the recipes you installed. They win over the apps' settings; yours, in
+# .taskrc, included.rc and local.rc, win over these. Change one there: running a recipe again writes its part anew.
+# To be rid of a recipe's settings, delete its part.
+"""
+_RECIPE_LINE_RE = re.compile(r'^# recipe: (.+?)\s*$')
+
+
+def recipes_rc_text(old, sections):
+    """recipes.rc with these recipes' parts replaced where they are, new ones after them."""
+    parts, name = {}, None
+    for line in old.splitlines():
+        m = _RECIPE_LINE_RE.match(line)
+        if m:
+            name = m.group(1)
+            parts[name] = []
+        elif name and line.strip():
+            parts[name].append(line)
+    parts.update(sections)
+    return RECIPES_RC_HEAD + ''.join(f"\n# recipe: {n}\n" + ''.join(f'{l}\n' for l in lines)
+                                     for n, lines in parts.items() if lines)
+
 
 class MetaFile:
     """Parses and manages .meta files for applications"""
@@ -1905,9 +2012,13 @@ def _strip_comment(line):
 
 def _include_target(value, including_file):
     """Where Taskwarrior 2.6.2 finds `include value`: absolute or ~ as written; else the
-    including file's folder; else /usr/share/taskwarrior. None when nothing is there."""
+    including file's folder; else /usr/share/taskwarrior, or where a task built from source keeps its
+    themes. None when nothing is there."""
     p = Path(os.path.expanduser(value))
     candidates = [p] if p.is_absolute() else [including_file.parent / p, _SYSTEM_RC_DIR / p]
+    task = None if p.is_absolute() else shutil.which('task')
+    if task:
+        candidates.append(Path(os.path.realpath(task)).parent.parent / 'share' / 'doc' / 'task' / 'rc' / p)
     return next((c for c in candidates if c.is_file()), None)
 
 
@@ -1947,9 +2058,10 @@ def repair_dangling_includes(taskrc, note='tw', _seen=None):
 # apps.rc, then .taskrc's own settings, then included.rc (yours), then local.rc.
 APPS_RC_HEAD = """\
 # Written by tw: the configs of the apps it installed, by name. .taskrc includes this file first, so what
-# you set in .taskrc, included.rc and local.rc wins. A # in front switches one off, and tw leaves it off.
+# you set in .taskrc, included.rc and local.rc wins. recipes.rc (tw --recipe) is last here. A # in front switches one off, and tw leaves it off.
 # Your own includes go in included.rc.
 """
+RECIPES_RC = 'recipes.rc'
 # Yours, though an app may list one (tw-tweak installs urgency.rc). tw-tweak has the same list.
 YOUR_RCS = ('urgency.rc', 'reports.rc', 'indicators.rc', 'local.rc')
 _INCLUDE_LINE_RE = re.compile(r'^\s*(#\s*)?include\s+(\S+)')
@@ -1992,6 +2104,8 @@ class RcOrder:
         for path in off:
             if path in self.now:
                 self.now[path] = False
+        recipes_rc = self.config_dir / RECIPES_RC
+        self.now.setdefault(recipes_rc, True)
         self.now = {p: on for p, on in self.now.items() if p.is_file()}
         if not self.placed and self.now:
             texts[self.taskrc] = f'# The apps\' configs, before everything of yours (tw --includes)\n' \
@@ -1999,7 +2113,7 @@ class RcOrder:
         if self.now or self.placed:
             texts[self.apps_rc] = APPS_RC_HEAD + ''.join(
                 f"{'' if self.now[p] else '#'}include {self.written(p)}\n"
-                for p in sorted(self.now, key=lambda p: (p.name.lower(), str(p))))
+                for p in sorted(self.now, key=lambda p: (p == recipes_rc, p.name.lower(), str(p))))
         self.changes = {f: text for f, text in texts.items() if text != (f.read_text() if f.is_file() else '')
                         and text != ''.join(_read_lines(f))}
 
@@ -2237,7 +2351,7 @@ class AppManager:
             return [('' if on else '#') + p.name for l in _read_lines(f) for p, on in [_include_of(l, f.parent)]
                     if p and on and p not in skip and p not in order.moved]
 
-        apps = [('' if order.now[p] else '#') + p.name for p in sorted(order.now, key=lambda p: p.name.lower())]
+        apps = [('' if order.now[p] else '#') + p.name for p in sorted(order.now, key=lambda p: (p.name == RECIPES_RC, p.name.lower()))]
         local = self.paths.task_dir / 'local.rc'
         own = (order.apps_rc, order.included, local)
         print("Taskwarrior reads these in turn, and the last to set something wins"
@@ -2345,6 +2459,112 @@ class AppManager:
     # ~/.task is shared between stations (gittw), so an app's files are on every one; what differs is
     # what runs. A station with its own hooks.location (tw-mobilize: ~/.task/hooks.d/<station>, in its
     # local.rc) runs only the hooks linked there, and files outside ~/.task never travel.
+
+    # ── Recipes ───────────────────────────────────────────────────────────────
+
+    def show_recipes(self):
+        """tw --recipe: the registry's"""
+        recipes = self.registry.list_recipes()
+        if not recipes:
+            print("[tw] No recipes in the registry. One of your own: tw --recipe ./mine.recipe (tw --help recipe)")
+        for name, text in sorted(recipes.items()):
+            about, apps = Recipe.about(text)
+            print(f"  {name:14s} {about}" + (f"  ({apps} app{'s' * (apps != 1)})" if apps else ''))
+        return True
+
+    def install_recipe(self, name, dry_run=False, yes=False):
+        """tw --recipe NAME: say what it does, ask, install the apps that aren't here, write the
+        settings. An app that fails doesn't stop the rest; the recipe run again does what's left."""
+        try:
+            recipe = Recipe(name, self.registry)
+        except ValueError as e:
+            print(f"[tw] [X] {e}")
+            return False
+        metas = self.registry.get_metas(recipe.apps) if recipe.apps else {}
+        unknown = [a for a in recipe.apps if a not in metas]
+        if unknown:
+            print(f"[tw] [X] Not in the registry: {', '.join(unknown)}. Nothing installed")
+            return False
+        here, elsewhere, todo = [], [], []
+        for app in recipe.apps:
+            # a shared manifest lists another station's Taskwarrior
+            installed = self.manifest.is_installed(app) and not (app == 'taskwarrior' and not shutil.which('task'))
+            (here if installed else elsewhere if self.not_for_here(metas[app]) else todo).append(app)
+        rc = self.paths.config_dir / RECIPES_RC
+        old = rc.read_text() if rc.is_file() else ''
+        settings = [l for lines in recipe.sections.values() for l in lines]
+        text = recipes_rc_text(old, recipe.sections) if settings or old else ''
+        write = text != old
+
+        print(f"[tw] {recipe.label}" + (f": {recipe.description}" if recipe.description else ''))
+        for title, apps in (('To install', todo), ('Already here', here), ('Not for this station', elsewhere)):
+            if apps:
+                print(textwrap.fill(', '.join(apps), 100, initial_indent=f'  {title + ":":22s}', subsequent_indent=' ' * 24))
+        if settings:
+            print(f"  {'Settings:':22s}{len(settings)}, " + ('for' if write else 'already in')
+                  + f" {_portable(str(rc))} (yours win over them)")
+            if write:
+                print(''.join(f'{"":24s}{l}\n' for l in settings), end='')
+        if not todo and not write:
+            print("[tw] [OK] Nothing to do")
+            return True
+        if dry_run:
+            return True
+        if not yes:
+            if not sys.stdin.isatty():
+                print("[tw] [X] No terminal to ask; nothing installed (--yes goes ahead)")
+                return False
+            try:
+                answer = input("[tw] Go ahead? [Y/n]: ").strip().lower()
+            except EOFError:
+                answer = 'n'
+            if answer not in ('', 'y', 'yes'):
+                print("[tw] Nothing installed")
+                return True
+
+        failed = []
+        for i, app in enumerate(todo, 1):
+            print(f"\n[tw] ── {i}/{len(todo)} {app} ──", flush=True)
+            try:
+                ok = self.install(app)
+            except Exception as e:                  # one app's trouble mustn't stop the others
+                print(f"[tw] [X] {app}: {e}")
+                ok = False
+            if not ok:
+                failed.append(app)
+        print()
+        settings_ok = self._write_recipe_settings(rc, text) if write else True
+        print(f"[tw] {recipe.label}: installed {len(todo) - len(failed)} of {len(todo)}"
+              + (f"; failed: {', '.join(failed)}. tw --recipe {name} again does what's left" if failed else ""))
+        return settings_ok and not failed
+
+    def _write_recipe_settings(self, rc, text):
+        """recipes.rc, last in apps.rc. Taken back when task can't read it: a missing include stops task."""
+        before = self._rc_order()
+        files, old = before.snapshot(), rc.read_bytes() if rc.is_file() else None
+        rc.write_text(text)
+        trouble = [f"no such file: {m.group(2)}" for m in map(_INCLUDE_RE.match, text.splitlines())
+                   if m and not shutil.which('task') and not _include_target(m.group(2), rc)]
+        if not trouble and shutil.which('task'):
+            # by itself: what else is wrong with the config isn't the recipe's doing
+            r = subprocess.run(['task', 'rc.hooks=off', 'rc.gc=off', '_get', 'rc.data.location'], capture_output=True,
+                               text=True, stdin=subprocess.DEVNULL, env={**os.environ, 'TASKRC': str(rc)})
+            if r.returncode != 0:
+                trouble = (r.stderr or r.stdout).strip().splitlines()[-1:] or ['task stopped']
+        if trouble:
+            if old is None:
+                rc.unlink()
+            else:
+                rc.write_bytes(old)
+            before.restore(files)
+            print(f"[tw] [X] Taskwarrior can't read the recipe's settings ({trouble[0]}); left out")
+            return False
+        self._order_includes(before)
+        if not self._rc_order().placed:
+            print("[tw] [!] The recipe's settings aren't read until then")
+        else:
+            print(f"[tw] [+] Settings: {_portable(str(rc))}")
+        return True
 
     def _rc_value(self, key, default=''):
         return self.rc.get(key, default).split('#', 1)[0].strip()
@@ -3603,6 +3823,37 @@ Still from the Network:
     python3 -m pip download -d ~/dev/wheels -r ~/dev/tw-web/requirements.txt \\
         poetry-core powerline-status
     They fit the Python and the kind of computer you run that on
+""",
+    'recipe': """
+Recipes (tw --recipe NAME)
+==========================
+
+A recipe is a text file that says what a setup is: apps, and settings of
+Taskwarrior's. tw installs what it lists.
+
+Usage:
+  tw --recipe                          List them
+  tw --recipe <name> --dry-run         Look first
+  tw --recipe <name>                   Show, ask, install
+  tw --recipe ./mine.recipe            One of your own
+  tw --from ~/dev --recipe <name>      From local files (tw --help from)
+  tw --recipe <name> --yes             Don't ask: for scripts
+
+What's in One:
+  # Capture: out of your head, fast    The first comment says what it's for
+  use start                            Another recipe, all of it
+  app wikitags                         An app in the registry (tw -l)
+  alias.in=add +in                     Any other line: as in .taskrc
+  include dark-256.theme
+
+How it Works:
+  - Apps you have are left as they are, not updated. One that fails doesn't stop
+    the rest: run the recipe again and it does what's left
+  - The settings go in ~/.task/config/recipes.rc, read after the apps' and before
+    yours: whatever you set in .taskrc, included.rc or local.rc wins
+  - An app that keeps its settings in a file only it reads (dashboard.rc, say)
+    doesn't see a recipe's
+  - To undo: tw -r <app>, and delete the recipe's part of recipes.rc
 """,
     'remove': """
 Package Removal (tw --remove)
@@ -5476,7 +5727,7 @@ def main():
     from_folder = getattr(args, 'from')
     if from_folder is not None:
         if not (args.install or args.remove or args.update is not None or args.list or args.tags
-                or args.info is not None or args.verify):
+                or args.info is not None or args.verify or args.recipe is not None):
             print("[tw] Error: --from goes with -I, -u or another app command: tw --from ~/dev -I APP")
             return 1
         global _source
@@ -5530,6 +5781,21 @@ def main():
             return 1
         return 0 if app_manager.install(args.install, dry_run=args.dry_run) else 1
     
+    if args.recipe is not None or args.yes:
+        if args.recipe is None or remaining:
+            print("[tw] Error: " + (f"one recipe at a time, and its flags before or right after it: {' '.join(remaining)}"
+                                    if args.recipe is not None else "--yes goes with --recipe NAME"))
+            return 1
+        show_dev_mode_if_needed()
+        if not args.recipe:
+            return 0 if app_manager.show_recipes() else 1
+        if args.yes:            # nor do the installers
+            with open(os.devnull) as null:
+                os.dup2(null.fileno(), 0)
+        if not _shared_station_ok(app_manager, 'install', args.recipe, args.dry_run):
+            return 1
+        return 0 if app_manager.install_recipe(args.recipe, args.dry_run, args.yes) else 1
+
     if args.remove:
         show_dev_mode_if_needed()
         # Tag filter applies to remove

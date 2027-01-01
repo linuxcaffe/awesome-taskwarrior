@@ -19,7 +19,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.27.0
+Version: 4.28.0
 """
 
 import ast
@@ -34,7 +34,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.27.0"
+VERSION = "4.28.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -3222,8 +3222,10 @@ def registry_index_text(registry_path: Path) -> str:
     """registry.d/index.json's content: every app's .meta text, verbatim, by name. tw reads it in one
     request for tw -l / -i / --tags (its own parser reads the text, so there is one format)."""
     metas = {p.stem: p.read_text() for p in sorted((registry_path / 'registry.d').glob('*.meta'))}
+    recipes = {p.stem: p.read_text() for p in sorted((registry_path / 'recipes').glob('*.recipe'))}   # tw --recipe
     import json
-    return json.dumps({'format': 1, 'metas': metas}, indent=1, sort_keys=True) + '\n'
+    return json.dumps({'format': 1, 'metas': metas, **({'recipes': recipes} if recipes else {})},
+                      indent=1, sort_keys=True) + '\n'
 
 
 def write_registry_index(registry_path: Path) -> bool:
