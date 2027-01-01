@@ -361,6 +361,9 @@ tw.py --install myapp
 tw.py --info myapp
 tw.py --verify myapp
 tw.py --remove myapp
+
+# As a user gets it, from your working files, before you publish (tw --help from)
+tw --from ~/dev --install myapp
 ```
 
 ## Best Practices

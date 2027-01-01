@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.30.0
+Version: 2.31.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,13 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.31.0:
+- Added: tw --from FOLDER -I APP (and -u) takes the apps from a folder of clones (~/dev, a USB key), not from GitHub:
+  offline, or to try an app as a user gets it before it's published. The files are the clones' working files, edits
+  and all; one that isn't the registry's is named, not refused. What the folder doesn't have is never fetched from
+  GitHub instead. Python packages come from FOLDER/wheels when there is one. tw --help from
+- Tests: tests/test_tw_from.py
 
 Updates in v2.30.0:
 - Added: Taskwarrior 2.7's pager.info and pager.report. Where one is set, tw -p switches it off for once (tw -p 42),
@@ -412,7 +419,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.30.0"
+VERSION = "2.31.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -581,6 +588,16 @@ class PathManager:
         
         # Set registry_dir based on mode (for compatibility)
         self.registry_dir = self.local_registry if self.is_dev_mode else None
+        self.is_checkout = None     # use_source: whether tw itself runs from its repo
+        self.source = None          # the LocalSource of tw --from
+
+    def use_source(self, source):
+        """tw --from: the registry, installers and lib of the folder's awesome-taskwarrior clone."""
+        self.is_checkout, self.source = self.is_dev_mode, source
+        self.local_registry = self.registry_dir = source.registry / "registry.d"
+        self.local_installers = source.registry / "installers"
+        self.lib_dir = source.registry / "lib"
+        self.is_dev_mode = True
         
     def init_directories(self):
         """Create all required directories"""
@@ -825,6 +842,7 @@ TW_FLAGS = [
          passthrough=True),
     Flag('',   '--dry-run',             'flag', 'Show what would be done'),
     Flag('',   '--generate-completion', 'arg',  'Generate shell completion script', 'SHELL', 'shells'),
+    Flag('',   '--from',                'arg',  'Take apps from a folder of clones, not GitHub', 'FOLDER', 'folders'),
     Flag('-g', '--gtk',                 'flag', 'Launch GTK GUI (add, context, triage, active)',
          '[subcmd]', passthrough=True),
     Flag('',   '--gen',                 'many', 'Generate cached GTK reports', hidden=True),
@@ -1400,8 +1418,137 @@ class WrapperManager:
 
 
 
+# A file in a repo of the fleet, and anything else of the fleet's on the web
+FLEET_OWNER = GITHUB_REPO.split('/')[0]
+_RAW_URL = rf'https://raw\.githubusercontent\.com/({FLEET_OWNER}/[^/]+)/[^/]+/(.+)'
+_FLEET_URL = rf'https://(raw\.githubusercontent\.com|github\.com|codeberg\.org)/{FLEET_OWNER}/'
+
+# The curl an installer finds first on its PATH under tw --from: fleet files come from their clone,
+# and what isn't there fails, as a 404 does. Any other address goes to the real curl as it is.
+_CURL_SHIM = r"""#!@PYTHON@
+import os, re, sys
+from pathlib import Path
+CLONES, FOLDER, CURL = @CLONES@, @FOLDER@, @CURL@
+args = sys.argv[1:]
+for i, a in enumerate(args):
+    m = re.fullmatch(@RAW@, a)
+    clone = CLONES.get(m[1].lower()) if m else None
+    if clone and (Path(clone) / m[2]).is_file():
+        args[i] = (Path(clone) / m[2]).as_uri()
+    elif re.match(@FLEET@, a):
+        sys.exit(f'[tw] Not in {FOLDER}: {a} (it needs the network: install it without --from)')
+if not CURL:
+    sys.exit('curl: command not found')
+os.execv(CURL, ['curl'] + args)
+"""
+
+
+class LocalSource:
+    """tw --from FOLDER: a folder of git clones standing in for GitHub.
+
+    A clone is known by its remotes, not its folder's name (tw-ann-hook is linuxcaffe/annnotate).
+    Installers aren't changed: they run with a curl (_CURL_SHIM) and a git config that turn the
+    fleet's addresses into the clones' files. git clones get committed work only. .git/config is read
+    here, not asked of git, which refuses a clone another user owns (a USB key)."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder).expanduser().resolve()
+        if not self.folder.is_dir():
+            raise ValueError(f"No such folder: {folder}")
+        self.clones = {}            # 'owner/repo' in lowercase -> Path
+        self._tools = None
+        for config in sorted(self.folder.glob('*/.git/config')):
+            clone = config.parent.parent
+            try:
+                text = config.read_text(errors='replace')
+            except OSError:
+                continue
+            for name in re.findall(r'^\s*(?:push)?url\s*=\s*\S*?[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?\s*$', text, re.M):
+                first = self.clones.setdefault(name.lower(), clone)
+                if first != clone and clone.name.lower() == name.split('/')[1].lower():
+                    self.clones[name.lower()] = clone       # two clones of one repo: the one named like it
+        self.registry = self.clones.get(GITHUB_REPO.lower())
+        if not self.registry or not (self.registry / 'registry.d').is_dir():
+            raise ValueError(f"No clone of {GITHUB_REPO} in {self.folder}: the registry is in it")
+
+    def path(self, url):
+        """The file in a clone that stands for a fleet address, there or not; None without a clone."""
+        m = re.fullmatch(_RAW_URL, url)
+        clone = self.clones.get(m[1].lower()) if m else None
+        return clone / m[2] if clone else None
+
+    def clone_of(self, meta):
+        m = re.fullmatch(_RAW_URL, meta.get_base_url().rstrip('/') + '/x')
+        return self.clones.get(m[1].lower()) if m else None
+
+    def own_file(self, meta, name):
+        """An app's own .meta or .install, from its clone: newer than the registry's before a release."""
+        clone = self.clone_of(meta)
+        return clone / name if clone and (clone / name).is_file() else None
+
+    def describe(self, clone):
+        """~/dev/tw-tui (v2-maintenance)"""
+        try:
+            head = (clone / '.git' / 'HEAD').read_text().strip()
+        except OSError:
+            head = ''
+        branch = head[len('ref: refs/heads/'):] if head.startswith('ref: refs/heads/') else head[:8]
+        return _portable(str(clone)) + (f" ({branch})" if branch else '')
+
+    def uncommitted(self, clone):
+        """Has the clone edits that a git clone of it won't have?"""
+        try:
+            r = subprocess.run(['git', '-C', str(clone), 'status', '--porcelain'], capture_output=True,
+                               text=True, env=self.env(os.environ), timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return bool(r.stdout.strip())
+
+    def env(self, env):
+        """env, with the curl and the git config that read from the folder."""
+        if self._tools is None:
+            self._tools = tempfile.TemporaryDirectory(prefix='tw-from-')
+            curl = Path(self._tools.name) / 'bin' / 'curl'
+            curl.parent.mkdir()
+            shim = _CURL_SHIM
+            for name, value in (('CLONES', {k: str(v) for k, v in self.clones.items()}),
+                                ('FOLDER', str(self.folder)), ('CURL', shutil.which('curl')),
+                                ('RAW', _RAW_URL), ('FLEET', _FLEET_URL)):
+                shim = shim.replace(f'@{name}@', repr(value))
+            curl.write_text(shim.replace('@PYTHON@', sys.executable))
+            curl.chmod(0o755)
+            xdg = Path(env.get('XDG_CONFIG_HOME') or Path.home() / '.config')
+            yours = [env['GIT_CONFIG_GLOBAL']] if env.get('GIT_CONFIG_GLOBAL') else \
+                [xdg / 'git' / 'config', Path.home() / '.gitconfig']
+            lines = [f'[include]\n\tpath = "{f}"\n' for f in yours]
+            lines.append('[safe]\n\tdirectory = *\n')       # a key's files may be another user's
+            for name, clone in self.clones.items():
+                if name.startswith(f'{FLEET_OWNER}/'):
+                    lines.append(f'[url "{clone.as_uri()}"]\n' + ''.join(
+                        f'\tinsteadOf = https://{host}/{name}.git\n' for host in ('github.com', 'codeberg.org')))
+            (Path(self._tools.name) / 'gitconfig').write_text(''.join(lines))
+        tools = Path(self._tools.name)
+        env = dict(env, PATH=f"{tools / 'bin'}{os.pathsep}{env.get('PATH', os.defpath)}",
+                   GIT_CONFIG_GLOBAL=str(tools / 'gitconfig'),
+                   GIT_ALLOW_PROTOCOL='file')       # a repo the folder lacks: fail, don't go to GitHub
+        wheels = self.folder / 'wheels'
+        if wheels.is_dir():
+            env.update(PIP_NO_INDEX='1', PIP_FIND_LINKS=wheels.as_uri())
+        return env
+
+
+_source = None      # the LocalSource of tw --from
+
+
 def _fetch(url, timeout=30, headers=None):
     """The bytes at url, or None (said at debug level 1). Every download tw makes goes here."""
+    if _source and re.match(_FLEET_URL, url):
+        path = _source.path(url)
+        try:
+            return path.read_bytes() if path else None
+        except OSError as e:
+            debug(f"Not in {_source.folder}: {url}: {e}", 1)
+            return None
     try:
         req = Request(url, headers=headers or {})
         with urlopen(req, timeout=timeout) as response:
@@ -1474,7 +1621,9 @@ class RegistryManager:
     def _get_meta(self, app_name):
         if self.is_dev_mode:
             meta_path = self.paths.local_registry / f"{app_name}.meta"
-            return MetaFile(meta_path) if meta_path.exists() else None
+            meta = MetaFile(meta_path) if meta_path.exists() else None
+            own = self.paths.source.own_file(meta, f"{app_name}.meta") if meta and self.paths.source else None
+            return MetaFile(own) if own else meta
         text = self._remote_index().get(app_name)
         if text is None:
             data = _fetch(f"{GITHUB_RAW_BASE}/registry.d/{app_name}.meta", timeout=10)
@@ -1486,6 +1635,9 @@ class RegistryManager:
         (a new temp dir when None; the caller removes it). None when there is none."""
         if self.is_dev_mode:
             installer_path = self.paths.local_installers / f"{app_name}.install"
+            if self.paths.source:
+                meta = self.get_meta(app_name)
+                installer_path = (meta and self.paths.source.own_file(meta, installer_path.name)) or installer_path
             return installer_path if installer_path.exists() else None
         data = _fetch(f"{GITHUB_RAW_BASE}/installers/{app_name}.install")
         if data is None:
@@ -2039,7 +2191,7 @@ class AppManager:
         })
         if dry_run:
             env['TW_DRY_RUN'] = '1'
-        return env
+        return self.paths.source.env(env) if self.paths.source else env
 
     def _run_installer(self, installer_path, action):
         """bash INSTALLER install|remove; True when it exits 0. The installer sees the manifest with
@@ -2147,7 +2299,7 @@ class AppManager:
         try:
             if stage_dir:
                 installer_path = stage_dir / f"{app_name}.install"
-            elif not self.paths.is_dev_mode:
+            elif not self.paths.is_dev_mode or self.paths.source:
                 meta = self.registry.get_meta(app_name)
                 if not meta:
                     print(f"[tw] [X] Meta not found for: {app_name}")
@@ -2492,7 +2644,8 @@ class AppManager:
 
     def _is_checkout(self, own):
         """tw runs from its git repo, or is a link into one: git updates that."""
-        return self.paths.is_dev_mode or own.is_symlink()
+        dev = self.paths.is_checkout if self.paths.source else self.paths.is_dev_mode
+        return dev or own.is_symlink()
 
     def update_self(self, dry_run=False):
         """tw -u tw: replace this tw with GitHub's when that's newer, after asking."""
@@ -2636,6 +2789,14 @@ class AppManager:
             print(f"[tw] [X] No files listed in meta for {app_name}")
             return None
         checksums = meta.get_checksums()
+        source, differ = self.paths.source, []
+        if source:
+            clone = source.clone_of(meta)
+            if not clone:
+                print(f"[tw] [X] No clone of {base_url.split('/')[3]}/{base_url.split('/')[4]} in {source.folder}"
+                      if base_url.count('/') > 4 else f"[tw] [X] {app_name} isn't in {source.folder}")
+                return None
+            print(f"[tw]   From {source.describe(clone)}")
         
         stage_dir = Path(tempfile.mkdtemp(prefix=f'tw-stage-{app_name}-'))
         debug(f"Staging directory: {stage_dir}", 2)
@@ -2646,26 +2807,37 @@ class AppManager:
             return None
 
         for i, (filename, file_type) in enumerate(files):
-            print(f"[tw]   Downloading: {filename}")
+            if not source:
+                print(f"[tw]   Downloading: {filename}")
             data = _fetch(f"{base_url}/{filename}")
             if data is None:
-                return fail(f"Download failed: {filename}")
+                return fail(f"Not in {_portable(str(clone))}: {filename}" if source else f"Download failed: {filename}")
             staged_path = stage_dir / filename
             staged_path.parent.mkdir(parents=True, exist_ok=True)
             staged_path.write_bytes(data)
             # Verify checksum if available (skip docs - git may alter them)
             if file_type != 'doc' and i < len(checksums) and checksums[i]:
                 actual = hashlib.sha256(data).hexdigest()
+                if actual != checksums[i] and source:
+                    differ.append(filename)
+                    continue
                 if actual != checksums[i]:
                     debug(f"Expected: {checksums[i]}  Got: {actual}", 1)
                     return fail(f"Checksum mismatch: {filename}")
                 debug(f"Checksum verified: {filename}", 2)
         
-        print(f"[tw] [+] All {len(files)} files staged and verified")
+        if differ:
+            print(f"[tw] [!] Not as published (your edits?): {', '.join(differ)}")
+            print(f"[tw] [+] All {len(files)} files staged")
+        else:
+            print(f"[tw] [+] All {len(files)} files staged and verified")
         if self.paths.is_dev_mode:
-            local_installer = self.paths.local_installers / f"{app_name}.install"
-            if local_installer.exists():
+            local_installer = self.registry.get_installer(app_name)
+            if local_installer:
                 shutil.copy2(local_installer, stage_dir / f"{app_name}.install")
+                if source and f"{base_url.split('/')[4]}.git" in local_installer.read_text() \
+                        and source.uncommitted(clone):
+                    print(f"[tw] [!] {app_name} installs as a git clone: what you haven't committed isn't in it")
         elif not self.registry.get_installer(app_name, dest_dir=stage_dir):
             debug(f"Could not stage installer for {app_name}", 1)    # install() says so
         return stage_dir
@@ -3401,6 +3573,37 @@ Example:
   tw --install recurrence-overhaul
   tw --install --dry-run need-priority
 """,
+    'from': """
+Apps from a Folder (tw --from FOLDER)
+=====================================
+
+Take the apps from a folder of git clones instead of GitHub: without a
+network, from a USB key, or to try an app as a user gets it before you
+publish it.
+
+Usage:
+  tw --from ~/dev -I <app>             Install from the clones in ~/dev
+  tw --from ~/dev -u [<app>]           Update from them
+  tw --from ~/dev -I <app> --dry-run   Look first
+  tw --from ~/dev -l                   What's in their registry
+
+What it Takes:
+  - The folder needs a clone of awesome-taskwarrior (the registry) and one of
+    each app you install. tw knows a clone by its remote, whatever its name
+  - The files as they are in the folder, your edits too. tw names the ones that
+    aren't as published; tw --verify will say the same
+  - An app that installs as a git clone (tw-web) gets what you've committed
+  - What isn't in the folder is an error. It's never fetched from GitHub instead
+
+Still from the Network:
+  - System packages (apt, pkg), and anything that isn't the fleet's
+  - tw-tui's program, a download of its own
+  - Python packages (tw-web, powerline-taskwarrior), unless they're in
+    <folder>/wheels; with that folder there, pip looks nowhere else. To fill it:
+    python3 -m pip download -d ~/dev/wheels -r ~/dev/tw-web/requirements.txt \\
+        poetry-core powerline-status
+    They fit the Python and the kind of computer you run that on
+""",
     'remove': """
 Package Removal (tw --remove)
 ==============================
@@ -3591,8 +3794,14 @@ def _split_tw_args(argv):
     optional_arg = {n for f in TW_FLAGS if f.kind == 'opt' for n in _flag_names(f)}  # `tw -i +tag`
     parser_args, rest = [], []
     waiting = None          # index in parser_args of a flag still waiting for its argument
+    own_word = False        # the next word belongs to the flag just put in front of that one
     for i, arg in enumerate(argv):
         is_flag = _is_tw_flag(arg) or arg.split('=')[0] in TW_HIDDEN_FLAGS
+        if own_word and not is_flag:
+            parser_args.insert(waiting, arg)
+            waiting += 1
+            own_word = False
+            continue
         if (waiting is not None and not is_flag and parser_args[waiting] in optional_arg
                 and arg.startswith(('+', '-'))):
             rest = list(argv[i:])
@@ -3604,6 +3813,7 @@ def _split_tw_args(argv):
             if waiting is not None:
                 parser_args.insert(waiting, arg)    # goes in front, so the argument still follows
                 waiting += 1
+                own_word = arg == '--from'          # and takes its own along: tw -u --from ~/dev
             else:
                 parser_args.append(arg)
                 if arg.split('=')[0] in flags_with_args and '=' not in arg:
@@ -4380,20 +4590,22 @@ def _tw_command_flags():
 
 # What each `complete` value offers, per shell
 _BASH_WORDS = {
-    'apps':      '"$(_tw_get_available_apps)"',
-    'installed': '"$(_tw_get_installed_apps)"',
-    'topics':    '"$(_tw_get_help_topics)"',
-    'ids':       '"$(task _ids 2>/dev/null)"',
-    'shells':    '"bash zsh fish"',
+    'apps':      '-W "$(_tw_get_available_apps)"',
+    'installed': '-W "$(_tw_get_installed_apps)"',
+    'topics':    '-W "$(_tw_get_help_topics)"',
+    'ids':       '-W "$(task _ids 2>/dev/null)"',
+    'shells':    '-W "bash zsh fish"',
+    'folders':   '-d',
 }
 _ZSH_ACTIONS = {
     'apps': '_tw_available_apps', 'installed': '_tw_installed_apps', 'topics': '_tw_help_topics',
     'shells': '_tw_shell_types', 'ids': ' ', 'levels': '(1 2 3)',
+    'folders': '_files -/',
 }
 _FISH_WORDS = {
     'apps': '(__fish_tw_available_apps)', 'installed': '(__fish_tw_installed_apps)',
     'topics': '(__fish_tw_help_topics)', 'shells': 'bash zsh fish', 'ids': '(task _ids 2>/dev/null)',
-    'levels': '1 2 3',
+    'levels': '1 2 3', 'folders': '(__fish_complete_directories)',
 }
 
 
@@ -4406,7 +4618,7 @@ def _bash_arg_cases():
             groups.setdefault(f.complete, []).extend(_flag_names(f))
     return ''.join(
         f'        {"|".join(names)})\n'
-        f'            COMPREPLY=( $(compgen -W {_BASH_WORDS[c]} -- ${{cur}}) )\n'
+        f'            COMPREPLY=( $(compgen {_BASH_WORDS[c]} -- ${{cur}}) )\n'
         f'            return 0\n'
         f'            ;;\n'
         for c, names in groups.items())
@@ -5261,6 +5473,20 @@ def main():
             return 1
         return subprocess.call([str(tui)] + remaining)
 
+    from_folder = getattr(args, 'from')
+    if from_folder is not None:
+        if not (args.install or args.remove or args.update is not None or args.list or args.tags
+                or args.info is not None or args.verify):
+            print("[tw] Error: --from goes with -I, -u or another app command: tw --from ~/dev -I APP")
+            return 1
+        global _source
+        try:
+            _source = LocalSource(from_folder)
+        except ValueError as e:
+            print(f"[tw] Error: {e}")
+            return 1
+        paths.use_source(_source)
+
     if args.list and '--json' in remaining:
         tags = [a for a in remaining if a != '--json' and a.startswith(('+', '-'))]
         with contextlib.redirect_stdout(sys.stderr):      # tw's own messages: stdout is the JSON
@@ -5274,7 +5500,9 @@ def main():
     # Show dev mode indicator if in dev mode and using package management
     def show_dev_mode_if_needed():
         """Show dev mode indicator for package management commands"""
-        if paths.is_dev_mode:
+        if paths.source:
+            print(f"[tw] Apps from {_portable(str(paths.source.folder))}, not GitHub")
+        elif paths.is_dev_mode:
             print(f"[tw] DEV MODE - using local registry: {paths.local_registry}")
     
     # Parse tag filters from remaining args (look for +/- tags)

@@ -164,6 +164,13 @@ Try dry-run to see what would happen:
 tw --dry-run --install app-name
 ```
 
+**No network, or not published yet**
+
+Install from a folder of git clones instead of GitHub (`tw --help from`):
+```bash
+tw --from ~/dev --install app-name
+```
+
 **Start fresh**
 ```bash
 rm -rf ~/.task/scripts/tw ~/.task/config/.tw_manifest
