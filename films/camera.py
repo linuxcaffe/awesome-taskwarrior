@@ -162,8 +162,9 @@ class Film:
         self.shot(ms, label or key, say)
 
     def hold(self, key, times, ms, say, label=None, row=1):
-        """A key held down: a frame as soon as each press shows in this row of the screen (or anywhere, if None)."""
-        look = lambda: self.screen() if row is None else self.screen().split('\n')[row]
+        """A key held down: a frame as soon as each press shows in this row of the screen (or anywhere, even only in
+        color, if None)."""
+        look = lambda: self.tmux('capture-pane', '-e', '-p', '-t', 'f') if row is None else self.screen().split('\n')[row]
         for _ in range(times):
             before = look()
             self.tmux('send-keys', '-t', 'f', key)

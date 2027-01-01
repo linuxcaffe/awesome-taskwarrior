@@ -52,7 +52,7 @@ report.today.filter=status:pending
 
 # ── the packs ─────────────────────────────────────────────────────────────────
 # rc:    a config file of its own, ~/.task/config/<pack>.rc, included from .taskrc
-# set:   attributes for core tasks, by description
+# set:   attributes for tasks by description: the core's, or another pack's if it's there
 # tasks: more pending ones: description, project, tags, due in days, at hour, and any other attributes; a number of days
 #        for a date, a description for depends
 # done:  (description, project, tags, days ago): finished tasks
@@ -89,7 +89,13 @@ uda.where.label=Where
           'Order tomato and basil seeds': dict(effort='S', cost=12),
           'New strings for the guitar': dict(effort='S', cost=15, where='music shop'),
           'Oil change': dict(effort='M', cost=60, where='garage'),
-          'Fix the squeaky back door': dict(effort='M')}),
+          'Fix the squeaky back door': dict(effort='M'), 'Call the plumber about the kitchen tap': dict(effort='S'),
+          'Bleed the radiators': dict(effort='M'), 'Book the band room for Friday': dict(effort='S'),
+          'Turn the compost': dict(effort='M'), 'Learn the bridge of "Blackbird"': dict(effort='L'),
+          'Pay the electricity bill': dict(effort='S'), 'Pick up the dry cleaning': dict(effort='S', where='High Street'),
+          'Bake bread for the neighbours': dict(effort='M'), 'Practise the set list': dict(effort='M'),
+          'Clear out the garage': dict(effort='L', where='garage'), 'Build the workbench': dict(effort='L', where='garage'),
+          'Prune the apple tree': dict(effort='M'), 'Sell the old amplifier': dict(effort='M')}),
     'aliases': dict(rc='''alias.bought=done
 alias.calls=+call today
 alias.shop=+errand today
@@ -159,7 +165,8 @@ def household(home, env, packs=(), taskrc='', theme='dark-256'):
                 t['due'] = utc(now.replace(hour=hour, minute=0, second=0) + timedelta(days=days))
             for key, value in more.items():
                 t[key] = [ids[value]] if key == 'depends' else utc(now + timedelta(days=value)) if key in DATES else value
-            rows.append(t)
+            rows.append({**t, **changes.pop(description, {})})
+    changes = set(changes) - {t[0] for p in PACKS.values() for t in p.get('tasks', ())}     # of a pack not asked for
     if changes:
         raise SystemExit(f"films: a pack sets attributes of tasks that aren't there: {', '.join(changes)}")
     rows += [dict(description=d, project=p, tags=tags.split(), status='completed', entry=utc(now - timedelta(days=ago + 6)),

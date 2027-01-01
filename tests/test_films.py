@@ -29,7 +29,7 @@ def test_packs(tmp_path, packs):
     assert task("_get", "rc.data.location").strip() == f"{tmp_path}/.task"
     assert str(Path.home()) not in (tmp_path / ".taskrc").read_text()
     if "udas" in packs:
-        assert task("effort:L", "count").strip() == "1"
+        assert task("status:pending", "effort:", "count").strip() == "0"
     if "busy" in packs:
         for tag in "OVERDUE TODAY ACTIVE BLOCKED BLOCKING SCHEDULED UNTIL next".split():
             assert int(task(f"+{tag}", "count")), tag
