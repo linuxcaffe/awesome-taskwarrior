@@ -1,0 +1,71 @@
+# itten-blue-dark: dark, from blue. Made by itten.py; change it there, or here and rename it.
+#
+# background: how soon    foreground: which kind    bold: priority H
+# Lowest contrast of any pair that can meet: 5.4 (gray18 on rgb200); 4.5 is readable.
+# Blocked is fainter on purpose: 3.9 at worst.
+
+rule.color.merge=1
+rule.precedence.color=deleted,completed,active,blocked,blocking,scheduled,until,recurring,tag.,overdue,due.today,due,uda.,project.,keyword.,tagged
+
+# how soon
+color.due=on rgb001
+color.due.today=on rgb002
+color.overdue=on rgb100
+
+# which kind
+color.active=rgb531
+color.tag.next=rgb441
+color.scheduled=rgb044
+color.until=rgb435
+color.blocking=rgb142
+color.recurring=rgb445
+color.blocked=gray15
+
+# how much it matters
+color.uda.priority.H=bold
+color.uda.priority.M=
+color.uda.priority.L=
+
+# not in the game
+color.completed=gray10
+color.deleted=gray10
+color.project.none=
+color.tag.none=
+color.tagged=
+
+# interface
+color.alternate=on gray1
+color.header=rgb445
+color.footnote=rgb445
+color.label=gray23
+color.label.sort=rgb531
+color.warning=rgb531
+color.error=gray0 on rgb411
+color.debug=gray10
+
+# calendar: the same ramp
+color.calendar.due=on rgb001
+color.calendar.due.today=on rgb002
+color.calendar.overdue=on rgb100
+color.calendar.scheduled=rgb044
+color.calendar.today=gray23 on rgb113
+color.calendar.holiday=rgb441
+color.calendar.weekend=on gray1
+color.calendar.weeknumber=gray10
+
+# charts
+color.burndown.pending=gray0 on rgb411
+color.burndown.started=gray23 on rgb113
+color.burndown.done=gray0 on rgb021
+color.history.add=gray0 on rgb411
+color.history.done=gray0 on rgb021
+color.history.delete=gray23 on rgb113
+color.summary.bar=gray23 on rgb113
+color.summary.background=on gray1
+
+# undo, sync
+color.undo.before=rgb531
+color.undo.after=rgb044
+color.sync.added=rgb044
+color.sync.changed=rgb441
+color.sync.rejected=gray0 on rgb411

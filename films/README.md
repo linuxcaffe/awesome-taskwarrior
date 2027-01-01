@@ -3,6 +3,9 @@
 How we film an app for its README or help page. A direction, not a law: break any of it for a better film.
 `vit.py` made vit's, and is the one to copy for the next.
 
+**The Editor has the last word.** If a shot doesn't support the story, it's out, however good it looks or long it took.
+We all work for the Editor.
+
 **One film, one promise.** Say it in a sentence first: "read a task, finish two, find the music, and never leave the
 keyboard". Whatever doesn't serve that sentence is another film.
 
@@ -13,6 +16,17 @@ keyboard". Whatever doesn't serve that sentence is another film.
 3. **Three or four beats**, each one key and one visible result: look, act, find.
 4. **Cause, then effect.** The key shows as its result does, and nothing else moves.
 5. **End on a result, and hold it.** The loop starts again from there.
+
+## The kinds
+
+| | What it is | Lower third |
+|---|---|---|
+| **Film** | a real session, one promise, as above | the key in the pill, what it does |
+| **Close-up** | a film of one part of the screen, larger: `Film(..., close_up=(column, row, columns, rows))`. For a detail that is the whole story, or an app too wide to read in a README. Inside a film, `f.close_up(...)` and `f.wide()` cut to it and back. A cut, never a zoom | the same |
+| **Still** | one shot, `OUT.png`, for what doesn't need to move | the key, or only the words |
+| **Slideshow** (to be made) | stills from several apps, about 2.5 s each, 8 to 10 of them; awesome-taskwarrior's, which has no screen of its own | the app's own logo in the corner, or else the helmet, and no name; **the app's name in the pill**, then its registry description up to the first `:` `;` `,` or `(`, or a short line of its own if that's over 50 characters |
+
+A page with several moving pictures is restless: animate what has to move, and use stills for the rest.
 
 ## The numbers
 
@@ -52,6 +66,21 @@ keyboard". Whatever doesn't serve that sentence is another film.
 - **Browser, with dragging and scrolling: MP4** (H.264), as a GitHub attachment. It has controls.
 - **No sound.** Most people have it off, and a README can't play it. If one ever needs a voice, it's a talk, not a demo.
 - **Alt text tells the whole story in a sentence,** for those who can't see it or have moving pictures off.
+
+## The set
+
+| File | |
+|---|---|
+| `camera.py` | the terminal, the drawing, the lower third. `f.off('j', 'j')` presses keys off camera |
+| `household.py` | the invented tasks. The core is frozen, since published films show it; **everything else is a pack** (`packs=['contexts', 'udas']`) |
+| `themes/` | the color themes, frozen too; `dark-256` is our look |
+| `<app>.py`, `<app>-<part>.py` | a recipe per picture: `films/tw-tweak-urgency.py OUT.webp` |
+| `publish.py`, `catalog.md` | copies a finished picture to its app's `images/`, and keeps the list of them; `--stale` says what to film again |
+
+**Every film leaves something behind.** Data or settings it needed and didn't find go in a pack, not in the recipe, so the
+next one has them. `tests/test_films.py` tries every pack.
+
+The browser films have a household of their own, in tw-web's `.tools/demo-shots.sh`.
 
 ## Before it's published
 
