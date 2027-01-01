@@ -25,12 +25,15 @@ def make(tmp_path, packs):
 @pytest.mark.parametrize("packs", [[], *([name] for name in h.PACKS), list(h.PACKS)], ids=lambda p: "+".join(p) or "core")
 def test_packs(tmp_path, packs):
     task = make(tmp_path, packs)
-    assert task("status:pending", "count").strip() == str(len(h.TASKS))
+    assert task("status:pending", "count").strip() == str(len(h.TASKS) + sum(len(h.PACKS[p].get("tasks", ())) for p in packs))
     assert task("_get", "rc.data.location").strip() == f"{tmp_path}/.task"
     assert str(Path.home()) not in (tmp_path / ".taskrc").read_text()
     if "udas" in packs:
         assert task("effort:L", "count").strip() == "1"
-    if "contexts" in packs:
+    if "busy" in packs:
+        for tag in "OVERDUE TODAY ACTIVE BLOCKED BLOCKING SCHEDULED UNTIL next".split():
+            assert int(task(f"+{tag}", "count")), tag
+    if "contexts" in packs and "busy" not in packs:
         assert task("rc.context=music", "status:pending", "count").strip() == "3"
     if "history" in packs:
         assert task("status:completed", "count").strip() == str(len(h.PACKS["history"]["done"]))

@@ -22,7 +22,7 @@ keyboard". Whatever doesn't serve that sentence is another film.
 | | What it is | Lower third |
 |---|---|---|
 | **Film** | a real session, one promise, as above | the key in the pill, what it does |
-| **Close-up** | a film of one part of the screen, larger: `Film(..., close_up=(column, row, columns, rows))`. For a detail that is the whole story, or an app too wide to read in a README. Inside a film, `f.close_up(...)` and `f.wide()` cut to it and back. A cut, never a zoom | the same |
+| **Close-up** | a film of one part of the screen, larger: `Film(..., close_up=(column, row, columns, rows))`. To isolate one switch or element of the UI. A mini-film of its own, never cut into a wide one | the same |
 | **Still** | one shot, `OUT.png`, for what doesn't need to move | the key, or only the words |
 | **Slideshow** (to be made) | stills from several apps, about 2.5 s each, 8 to 10 of them; awesome-taskwarrior's, which has no screen of its own | the app's own logo in the corner, or else the helmet, and no name; **the app's name in the pill**, then its registry description up to the first `:` `;` `,` or `(`, or a short line of its own if that's over 50 characters |
 
@@ -32,13 +32,13 @@ A page with several moving pictures is restless: animate what has to move, and u
 
 | | Aim for | Because |
 |---|---|---|
-| Length | 15 to 25 s in a README, 45 s for a tour with player controls | a loop can't be paused or wound back |
+| Length | 20 to 25 s in a README, 45 s for a tour with player controls | a loop can't be paused or wound back |
 | A beat that shows something new | 2 to 3.5 s | time to find it, then read it |
 | A step on the way (`j`, one more mark) | 0.4 to 1.2 s | it's felt, not read |
 | Typing | about 0.13 s a letter | quick, but clearly a person |
 | First and last frame | 2.5 to 3.5 s | getting your bearings; letting it land |
 | Terminal | about 78 x 19 | still readable when GitHub shrinks it to a column |
-| Size | under 300 KB, 1 MB at most | someone is on a phone's data |
+| Size | under 300 KB; about 1 MB for a big one, as a guideline | someone is on a phone's data |
 
 ## Words on the screen (supers)
 

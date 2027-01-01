@@ -5,7 +5,7 @@
     films/publish.py --stale        the ones whose app has a newer version than the one filmed
 
 Copies OUT to ~/dev/REPO/images/ under the recipe's name, writes its line in catalog.md, and prints the line for the
-README. It commits nothing. The version is the registry's, so publish the app first."""
+README. It commits nothing. The version is the one in the app's own .meta, or else the registry's."""
 import re, shutil, sys
 from datetime import date
 from pathlib import Path
@@ -29,6 +29,14 @@ def versions():
         if len(fields) == 2:
             found[fields['repo'].rstrip('/').split('/')[-1]] = fields['version']
     return found
+
+
+def app_version(repo):
+    for meta in (DEV / repo).glob('*.meta'):
+        found = re.search(r'^version=(.*)$', meta.read_text(), re.M)
+        if found:
+            return found[1]
+    return versions()[repo]
 
 
 def rows():
@@ -57,7 +65,7 @@ def main(args):
     (DEV / repo / 'images').mkdir(exist_ok=True)
     shutil.copy(out, DEV / repo / 'images' / name)
     table = rows()
-    table[f'{repo}/images/{name}'] = [recipe, versions()[repo], date.today().isoformat(), alt]
+    table[f'{repo}/images/{name}'] = [recipe, app_version(repo), date.today().isoformat(), alt]
     CATALOG.write_text(HEAD + ''.join(f'| {" | ".join([p, *c])} |\n' for p, c in sorted(table.items())))
     print(f'![{alt}](images/{name})')
 

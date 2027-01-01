@@ -4,11 +4,12 @@
 
 The core is frozen, because the published films show it. New data goes in a pack: add to PACKS whenever a film
 needs something that isn't here, so the next film has it. Nothing real, and nothing read from ~/.task."""
-import json, shutil, subprocess
+import json, shutil, subprocess, uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DEV = Path(__file__).resolve().parents[2]
+DATES = ('start', 'scheduled', 'wait', 'until')
 THEMES = Path(__file__).resolve().parent / 'themes'      # frozen, like the core
 
 # ── the core ──────────────────────────────────────────────────────────────────
@@ -52,9 +53,20 @@ report.today.filter=status:pending
 # ── the packs ─────────────────────────────────────────────────────────────────
 # rc:    a config file of its own, ~/.task/config/<pack>.rc, included from .taskrc
 # set:   attributes for core tasks, by description
+# tasks: more pending ones: description, project, tags, due in days, at hour, and any other attributes; a number of days
+#        for a date, a description for depends
 # done:  (description, project, tags, days ago): finished tasks
 # files: (path under ~/dev, path under ~/.task): copies of fleet files, hooks and scripts executable
 PACKS = {
+    # A task in every condition a theme has a color for. Today's are due at 23:00, so that they're due whenever we film.
+    'busy': dict(tasks=[('Pay the electricity bill', 'home', 'home', -3, 12, dict(priority='H')),
+                        ('Pick up the dry cleaning', 'errands', 'errand', -1, 17, {}),
+                        ('Bake bread for the neighbours', 'home.kitchen', 'home', 0, 23, dict(start=-0.02)),
+                        ('Practise the set list', 'music', 'music next', 0, 23, dict(priority='M')),
+                        ('Clear out the garage', 'home', 'home', 5, 12, {}),
+                        ('Build the workbench', 'home', 'home', 5, 18, dict(depends='Clear out the garage')),
+                        ('Prune the apple tree', 'garden', 'garden', 20, 12, dict(scheduled=-1)),
+                        ('Sell the old amplifier', 'music', 'music', None, 0, dict(until=10, priority='L'))]),
     'urgency': dict(rc="# Taskwarrior urgency coefficients, written by tw-tweak's Urgency tab (tw urgency).\n"),
     'contexts': dict(rc='''context.home.read=project:home or project:garden
 context.home.write=project:home
@@ -137,6 +149,17 @@ def household(home, env, packs=(), taskrc='', theme='dark-256'):
         if i == 1:
             t['annotations'] = [dict(entry=utc(now - timedelta(days=d)), description=s) for d, s in PLUMBER]
         rows.append({**t, **changes.pop(description, {})})
+    ids = {}
+    for name, pack in packs.items():
+        for i, (description, project, tags, days, hour, more) in enumerate(pack.get('tasks', ())):
+            ids[description] = str(uuid.uuid5(uuid.NAMESPACE_URL, description))
+            t = dict(uuid=ids[description], description=description, project=project, tags=tags.split(), status='pending',
+                     entry=utc(now - timedelta(days=5 + i)))
+            if days is not None:
+                t['due'] = utc(now.replace(hour=hour, minute=0, second=0) + timedelta(days=days))
+            for key, value in more.items():
+                t[key] = [ids[value]] if key == 'depends' else utc(now + timedelta(days=value)) if key in DATES else value
+            rows.append(t)
     if changes:
         raise SystemExit(f"films: a pack sets attributes of tasks that aren't there: {', '.join(changes)}")
     rows += [dict(description=d, project=p, tags=tags.split(), status='completed', entry=utc(now - timedelta(days=ago + 6)),

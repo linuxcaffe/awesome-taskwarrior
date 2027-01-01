@@ -4,10 +4,8 @@ every time (household.py), drawn by headless Chromium over one lower third, and 
     with Film('vit', 'vit today', OUT, bin={'vit': PATH}) as f:
         f.shot(2600, 'vit', 'your own report, and a key for everything')
         f.press('j', 900, 'down')
-        f.close_up(40, 3, 38, 9)        # column, row, columns, rows: from here on, only this part, larger
-        f.wide()                        # and all of it again
 
-Film(..., close_up=(40, 3, 38, 9)) is a close-up from start to end, in a frame of that shape. One shot only, and OUT.png,
+Film(..., close_up=(40, 3, 38, 9)) films only that part (column, row, columns, rows), larger, in a frame of its shape. One shot only, and OUT.png,
 is a still.
 
 Nothing here reads or writes ~/.task: HOME, TASKRC and PATH are the film's own."""
@@ -122,7 +120,7 @@ class Film:
             box = self.view.evaluate('(b => [Math.ceil(b.width), Math.ceil(b.height)])(document.body.getBoundingClientRect())')
             self.view.set_viewport_size({'width': box[0], 'height': box[1]})
             if close_up:
-                self.close_up(*close_up)
+                self.frame_part(*close_up)
             self.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'f', '-x', str(cols), '-y', str(rows), f'export TERM=screen-256color; {command}; sleep 60')      # tmux itself says 8 colors
             self.tmux('set', '-g', 'status', 'off')
             self.tmux('resize-window', '-t', 'f', '-x', str(cols), '-y', str(rows))
@@ -139,22 +137,16 @@ class Film:
 
     wait = staticmethod(time.sleep)
 
-    def close_up(self, x, y, cols, rows):
-        """Show only this part of the terminal, in cells, as large as the frame allows. A cut, never a zoom."""
+    def frame_part(self, x, y, cols, rows):
+        """Show only this part of the terminal, in cells, as large as the frame allows."""
         if x < 0 or y < 0 or x + cols > self.cols or y + rows > self.rows:
             raise ValueError(f'close-up {x},{y} {cols}x{rows} is outside the terminal, {self.cols}x{self.rows}')
-        w, h = self.frame
-        scale = min(w / cols, h / rows)
-        left, top = (w / scale - cols) / 2 - x, (h / scale - rows) / 2 - y     # centered, where the shapes differ
+        scale = self.frame[0] / cols
         self.view.evaluate("""([size, width, height, left, top, clip]) => {
             document.getElementById('t').className = 'near'
             Object.assign(document.getElementById('g').style, {fontSize: size, width, height, left, top, clipPath: clip}) }""",
-            [f'{15 * scale}px', f'{self.cols}ch', f'{self.rows * LINE}em', f'{left}ch', f'{top * LINE}em',
+            [f'{15 * scale}px', f'{self.cols}ch', f'{self.rows * LINE}em', f'{-x}ch', f'{-y * LINE}em',
              f'inset({y * LINE}em calc(100% - {x + cols}ch) calc(100% - {(y + rows) * LINE}em) {x}ch)'])
-
-    def wide(self):
-        """The whole terminal again."""
-        self.close_up(0, 0, self.cols, self.rows)
 
     def shot(self, ms, key='', say=''):
         """Hold what the terminal shows now for ms, with this in the lower third."""
@@ -168,6 +160,20 @@ class Film:
         self.tmux('send-keys', '-t', 'f', key)
         time.sleep(wait)
         self.shot(ms, label or key, say)
+
+    def hold(self, key, times, ms, say, label=None, row=1):
+        """A key held down: a frame as soon as each press shows in this row of the screen (or anywhere, if None)."""
+        look = lambda: self.screen() if row is None else self.screen().split('\n')[row]
+        for _ in range(times):
+            before = look()
+            self.tmux('send-keys', '-t', 'f', key)
+            for _ in range(100):
+                time.sleep(.03)
+                if look() != before:
+                    break
+            else:
+                raise SystemExit(f'{key}: nothing changed in row {row}: {before}')
+            self.shot(ms, label or key, say)
 
     def off(self, *keys, wait=0.7):
         """Keys pressed off camera: on the way to something, and not part of the story."""
