@@ -2,15 +2,16 @@
 # Gives date-only due, scheduled, wait and until values a default time of day
 
 name=time-defaults
-version=1.0.2
+version=1.0.3
 type=hook
 description=Gives date-only due, scheduled, wait and until values a default time of day
 repo=https://github.com/linuxcaffe/tw-time-defaults-hook
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-time-defaults-hook/main
 files=on-add_time-defaults.py:hook:hooks,on-modify_time-defaults.py:hook:hooks,time-defaults.rc:config:config,README.md:doc:docs/time-defaults_README.md
+included=time-defaults.rc
 tags=time, defaults, hook
 
-checksums=69d71c2480ca001485d7b93f4c78702de76585debc7c1a0ad41e2e865de8df99,fd4c85ce1e25af91c7d6fcd0c504f5c4dad143a67686cbf40b521dca2aa385e1,8e365df63eedebf507d0810dd6ab53e235f5363b0829a27dda83b1d83d63885e,d22b73d70f7c9e296fdc4a96be09ccf3176af99d501cd725bfe14c6332e275a7
+checksums=60fdbe1599e437c18489b81350fed92a2826d3d6ff941c9f3641d8499ca44093,6863afa8b022409d440edfa637185619c5fcc5f5bf6ce258e57d48c74acdc81d,8e365df63eedebf507d0810dd6ab53e235f5363b0829a27dda83b1d83d63885e,3722ca4a393142cb3b4cacf60fb9aa323c9519e541b391ddb8d56e32633e2d49
 
 author=Designed by linuxcaffe, coded by claude
 license=MIT
