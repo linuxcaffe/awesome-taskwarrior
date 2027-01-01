@@ -4,7 +4,7 @@
 
 The core is frozen, because the published films show it. New data goes in a pack: add to PACKS whenever a film
 needs something that isn't here, so the next film has it. Nothing real, and nothing read from ~/.task."""
-import json, shutil, subprocess, uuid
+import json, re, shutil, subprocess, uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -56,7 +56,8 @@ report.today.filter=status:pending
 # tasks: more pending ones: description, project, tags, due in days, at hour, and any other attributes; a number of days
 #        for a date, a description for depends
 # done:  (description, project, tags, days ago): finished tasks
-# files: (path under ~/dev, path under ~/.task): copies of fleet files, hooks and scripts executable
+# files: (path under ~/dev, folder in ~/.task, or a file there): copies of fleet files, hooks and scripts executable,
+#        listed in tw's manifest under the app of the repo's .meta
 PACKS = {
     # A task in every condition a theme has a color for. Today's are due at 23:00, so that they're due whenever we film.
     'busy': dict(tasks=[('Pay the electricity bill', 'home', 'home', -3, 12, dict(priority='H')),
@@ -113,7 +114,9 @@ alias.week=due.before:7days today
                          ('tw-wikitags-hook/wikitags.rc', 'config'), ('tw-stop-started-hook/on-modify_stop-started.sh', 'hooks'),
                          ('tw-time-defaults/on-add_time-defaults.py', 'hooks'), ('tw-time-defaults/on-modify_time-defaults.py', 'hooks'),
                          ('tw-time-defaults/time-defaults.rc', 'config'), ('tw-subtask-hook/on-exit_subtask.py', 'hooks'),
-                         ('tw-subtask-hook/on-modify_subtask.py', 'hooks'), ('tw-subtask-hook/subtask.rc', 'config')]),
+                         ('tw-subtask-hook/on-modify_subtask.py', 'hooks'), ('tw-subtask-hook/subtask.rc', 'config'),
+                         ('tw-wikitags-hook/README.md', 'docs/wikitags_README.md'), ('tw-time-defaults/README.md', 'docs/time-defaults_README.md'),
+                         ('tw-subtask-hook/README.md', 'docs/subtask_README.md')]),
 }
 
 
@@ -124,7 +127,7 @@ def household(home, env, packs=(), taskrc='', theme='dark-256'):
         raise SystemExit(f"films: no pack {', '.join(sorted(unknown))}; there are: {', '.join(PACKS)}")
     packs = {name: PACKS[name] for name in packs}
     task = home / '.task'
-    for folder in ('config', 'themes', 'hooks', 'scripts'):
+    for folder in ('config', 'themes', 'hooks', 'scripts', 'docs'):
         (task / folder).mkdir(parents=True)
     for f in THEMES.glob('*.theme'):
         shutil.copy(f, task / 'themes')
@@ -137,8 +140,11 @@ def household(home, env, packs=(), taskrc='', theme='dark-256'):
             rc += f'include {home}/.task/config/{name}.rc\n'
         for source, folder in pack.get('files', ()):
             copy = Path(shutil.copy(DEV / source, task / folder))
-            copy.chmod(0o644 if folder == 'config' else 0o755)
-            if folder == 'config':
+            copy.chmod(0o755 if folder in ('hooks', 'scripts') else 0o644)
+            meta = dict(re.findall(r'^(name|version)=(.*)$', next((DEV / source).parent.glob('*.meta')).read_text(), re.M))
+            with open(task / 'config/.tw_manifest', 'a') as manifest:
+                manifest.write(f"{meta['name']}|{meta['version']}|{copy}||\n")
+            if folder == 'config' and "don't include it" not in copy.read_text():      # wikitags.rc says so
                 rc += f'include {copy}\n'
         for description, attributes in pack.get('set', {}).items():
             changes.setdefault(description, {}).update(attributes)

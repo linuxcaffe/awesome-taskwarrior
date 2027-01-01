@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tw-tweak's Themes tab: fix the theme you have, or find a better one.   films/tw-tweak-themes.py OUT.webp"""
+"""tw-tweak's Themes tab: fix the theme you have, or find a better one and make it yours.   films/tw-tweak-themes.py OUT.webp"""
 import sys
 from pathlib import Path
 
@@ -26,6 +26,19 @@ with Film('tw-tweak', 'tw-tweak themes today; clear; task today', sys.argv[1], c
             f.shot(300, 'k', 'or wear something else')
     else:
         raise SystemExit('no itten-blue-dark: has films/themes/ changed?')
-    f.shot(2600, 'k', 'that one')
-    f.press('Enter', 1300, 'wear it', wait=1.2)
+    f.shot(2300, 'k', 'that one')
+    f.press('Enter', 1000, 'wear it', wait=1.2)
+
+    f.press('Tab', 500, 'and make it yours', wait=.5)
+    f.hold('Up', 8, 90, 'up to active, the task you started', '↑', row=None)
+    f.press('Enter', 1700, 'any color you like', wait=1.5)
+    if 'color.active' not in f.screen():
+        raise SystemExit('not on active: count the ↑ again')
+    f.hold('BSpace', 6, 60, 'white', '⌫', row=None)
+    f.type('rgb555', 'white', 'fg')
+    f.press('Tab', 400, 'on orange', wait=.5)
+    f.type('rgb410', 'on orange', 'bg')
+    f.wait(.5)
+    f.shot(1500, 'bg', 'on orange')
+    f.press('Enter', 2600, 'the bread in the oven stands out', wait=1.5)
     f.press('q', 3500, 'every report has it now', wait=1.5)

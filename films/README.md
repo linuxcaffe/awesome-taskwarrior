@@ -83,8 +83,6 @@ again, in about a minute.
 **The slideshow, when it's made,** is a recipe too: a list of app, published picture, which moment of it, and a caption. It
 keeps no pictures of its own, so a better picture of one app means running it again, and `--stale` says when.
 
-**Ideas for the next ones:** tw-tweak's Hooks: `e`, from a hook to its source file.
-
 **Every film leaves something behind.** Data or settings it needed and didn't find go in a pack, not in the recipe, so the
 next one has them. `tests/test_films.py` tries every pack.
 
