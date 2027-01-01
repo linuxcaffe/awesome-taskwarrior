@@ -18,4 +18,6 @@ with Film('vit', 'vit today', sys.argv[1], bin={'vit': Path.home() / 'dev/vit/vi
     f.press('y', 1700, 'done, both of them', wait=1.8)
     f.press('f', 600, 'filter it', wait=.5)
     f.type('+music', 'filter it', 'f')
-    f.press('Enter', 3200, 'only the music', wait=1.8)
+    f.off('Enter')
+    f.until('3/9 tasks')
+    f.shot(3200, 'Enter', 'only the music')

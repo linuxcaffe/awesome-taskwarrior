@@ -42,6 +42,8 @@ A page with several moving pictures is restless: animate what has to move, and u
 
 ## Words on the screen (supers)
 
+- **They are the star.** GitHub shrinks the picture, and often only the words can still be read: twice the size of the
+  terminal's text, white. Read alone, in order, they tell the story. The camera refuses one that doesn't fit.
 - One bar under the picture, never over it: **the key** in a yellow cap, then **what it does** in six words or fewer.
 - Say what the viewer gets, not what the program does: "its info, from the top", not "opens the pager".
 - Lower case, no full stop, no exclamation mark. The picture does the shouting.

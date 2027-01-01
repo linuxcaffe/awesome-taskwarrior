@@ -25,6 +25,7 @@ PALETTE = [PAPER, '#cc6666', '#8fbf6a', '#e0b85c', '#7aa6da', '#b294bb', '#70c0b
 HELMET = ('M21.75,27.1V43.5c-3.37-.87-8.12-4.58-11-7.63,1.91-4.75,2.72-8.76,1.83-15.54-5.79-21.11,28.77-21.11,23,0-.88,6.77-.08,'
           '10.79,1.77,15.54-2.86,3.05-7.64,6.76-11,7.63l0-16.4,6.82-5,.18-2.74L24,21.13l-9.18-1.79L15,22.08Z')     # tw-web's spinner
 LINE = 1.45     # em
+BIG = 2         # the lower third, at most: it's the star, and has to read when the picture is shrunk to a README's column
 ZOOM = 1.7      # a close-up film's, at most
 WIDEST = 78     # columns of a close-up film's frame, at most
 
@@ -87,12 +88,12 @@ def page(name, cols, rows, logo):
       #t.near {{ overflow: hidden }}
       #g {{ position: absolute; inset: 0 }}
       #t b {{ position: absolute; font-weight: 400; height: {LINE}em; white-space: pre }}
-      #third {{ height: 50px; background: #22262d; border-top: 1px solid #3a4049; display: flex; align-items: center; font-family: "DejaVu Sans" }}
-      #who {{ width: 112px; box-sizing: border-box; padding-left: 16px; display: flex; align-items: center; gap: 7px; color: #858c97; font-size: 13px }}
-      #who svg {{ height: 20px; fill: none; stroke: #858c97; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }}
-      #who img {{ height: 20px }}
-      #say {{ height: 34px; display: flex; align-items: center; gap: 13px; font-size: 16px; color: #d5d8dd }}
-      kbd {{ font: 700 16px "DejaVu Sans Mono"; color: {PAPER}; background: {GOLD}; border-radius: 5px; padding: 4px 11px }}
+      #third {{ width: 0; min-width: 100%; height: calc(50px * var(--big)); background: #22262d; border-top: 1px solid #3a4049; display: flex; align-items: center; font-family: "DejaVu Sans" }}
+      #who {{ flex: none; width: calc(106px * var(--big)); box-sizing: border-box; padding-left: 16px; display: flex; align-items: center; gap: calc(5px * var(--big)); color: #858c97; font-size: calc(12px * var(--big)) }}
+      #who svg {{ height: calc(20px * var(--big)); fill: none; stroke: #858c97; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }}
+      #who img {{ height: calc(20px * var(--big)) }}
+      #say {{ flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: calc(10px * var(--big)); font-size: calc(16px * var(--big)); color: #fff }}
+      kbd {{ font: 700 calc(16px * var(--big)) "DejaVu Sans Mono"; color: {PAPER}; background: {GOLD}; border-radius: calc(5px * var(--big)); padding: calc(3px * var(--big)) calc(9px * var(--big)) }}
     </style><div id=t><div id=g></div></div><div id=third><div id=who>{mark}<span>{html.escape(name)}</span></div><div id=say></div></div>'''
 
 
@@ -108,7 +109,10 @@ class Film:
         home, bin_dir = self.tmp / 'home', self.tmp / 'bin'
         bin_dir.mkdir(); home.mkdir()
         for program, path in {'task': shutil.which('task'), **(bin or {})}.items():
-            (bin_dir / program).symlink_to(path)
+            if os.access(path, os.X_OK):
+                (bin_dir / program).symlink_to(path)
+            else:                           # tw, in our repo
+                Path(shutil.copy(path, bin_dir / program)).chmod(0o755)
         self.env = {'HOME': str(home), 'TASKRC': str(home / '.taskrc'), 'PATH': f'{bin_dir}:/usr/bin:/bin', 'TERM': 'screen-256color',
                     'LANG': 'C.UTF-8', 'XDG_RUNTIME_DIR': str(self.tmp)}
         try:
@@ -118,6 +122,9 @@ class Film:
             self.view = self.browser.new_page(viewport={'width': 1600, 'height': 1200})
             self.view.set_content(page(name, *self.frame, logo))
             box = self.view.evaluate('(b => [Math.ceil(b.width), Math.ceil(b.height)])(document.body.getBoundingClientRect())')
+            big = min(BIG, box[0] / 520)        # less in a narrow film, which GitHub shrinks less
+            self.view.evaluate('b => document.body.style.setProperty("--big", b)', big)
+            box[1] = self.view.evaluate('Math.ceil(document.body.getBoundingClientRect().height)')
             self.view.set_viewport_size({'width': box[0], 'height': box[1]})
             if close_up:
                 self.frame_part(*close_up)
@@ -137,6 +144,15 @@ class Film:
 
     wait = staticmethod(time.sleep)
 
+    def until(self, text, seconds=15):
+        """Wait for this to be on the screen: surer than a guess at how long the app takes."""
+        for _ in range(seconds * 10):
+            if text in self.screen():
+                time.sleep(.3)
+                return
+            time.sleep(.1)
+        raise SystemExit(f'never saw {text!r}:\n{self.screen()}')
+
     def frame_part(self, x, y, cols, rows):
         """Show only this part of the terminal, in cells, as large as the frame allows."""
         if x < 0 or y < 0 or x + cols > self.cols or y + rows > self.rows:
@@ -153,6 +169,8 @@ class Film:
         cap = f'<kbd>{html.escape(key)}</kbd>' if key else ''
         self.view.evaluate('([t, s]) => { document.getElementById("g").innerHTML = t; document.getElementById("say").innerHTML = s }',
                            [cells(self.tmux('capture-pane', '-e', '-p', '-N', '-t', 'f'), self.rows), f'{cap}<span>{html.escape(say)}</span>'])
+        if self.view.evaluate('(s => s.scrollWidth > s.clientWidth)(document.getElementById("say"))'):
+            raise SystemExit(f'too long for the lower third: {key} {say}')
         self.frames.append((Image.open(io.BytesIO(self.view.screenshot())).convert('RGB'), ms))
 
     def press(self, key, ms, say, label=None, wait=0.7):

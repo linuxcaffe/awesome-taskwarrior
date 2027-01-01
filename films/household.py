@@ -27,7 +27,7 @@ TASKS = [('Winter tyres on, all four', 'car', 'car errand', 1, 10),
          ('Learn the bridge of "Blackbird"', 'music', 'music', None, 0)]
 PLUMBER = ((8, 'Drips once a minute; bucket under the sink'), (6, 'Rosa next door recommends Ondrej, 555-0142'),
            (4, 'He is back on Monday'), (2, 'Ask about the boiler valve too'))
-TASKRC = '''data.location={home}/.task
+TASKRC = '''data.location=~/.task
 hooks=off
 confirmation=no
 news.version=2.7.0
@@ -39,10 +39,10 @@ tag.garden.indicator=🌱
 tag.call.indicator=📞
 tag.errand.indicator=🛒
 tag.music.indicator=🎸
-include {home}/.task/config/themes.rc
-include {home}/.task/config/reports.rc
+include ~/.task/config/themes.rc
+include ~/.task/config/reports.rc
 '''
-THEMES_RC = 'include {home}/.task/themes/{theme}.theme\n'
+THEMES_RC = 'include ~/.task/themes/{theme}.theme\n'
 REPORTS_RC = '''report.today.description=What is on
 report.today.columns=id,start.active,tags.indicator,description.count,project,due.nice
 report.today.labels=ID,A,Tags,Description,Project,Due
@@ -137,15 +137,15 @@ def household(home, env, packs=(), taskrc='', theme='dark-256'):
     for name, pack in packs.items():
         if 'rc' in pack:
             (task / f'config/{name}.rc').write_text(pack['rc'])
-            rc += f'include {home}/.task/config/{name}.rc\n'
+            rc += f'include ~/.task/config/{name}.rc\n'
         for source, folder in pack.get('files', ()):
             copy = Path(shutil.copy(DEV / source, task / folder))
             copy.chmod(0o755 if folder in ('hooks', 'scripts') else 0o644)
             meta = dict(re.findall(r'^(name|version)=(.*)$', next((DEV / source).parent.glob('*.meta')).read_text(), re.M))
             with open(task / 'config/.tw_manifest', 'a') as manifest:
-                manifest.write(f"{meta['name']}|{meta['version']}|{copy}||\n")
+                manifest.write(f"{meta['name']}|{meta['version']}|~/.task/{copy.relative_to(task)}||\n")
             if folder == 'config' and "don't include it" not in copy.read_text():      # wikitags.rc says so
-                rc += f'include {copy}\n'
+                rc += f'include ~/.task/{copy.relative_to(task)}\n'
         for description, attributes in pack.get('set', {}).items():
             changes.setdefault(description, {}).update(attributes)
         done += pack.get('done', ())
