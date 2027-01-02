@@ -166,8 +166,8 @@ def test_other_answers_add_nothing(box, answers, says):
 
 
 def test_without_a_terminal_none_and_dry_run_shows_them(box):
-    for args in ((), ('--yes',)):
-        assert box.run('--recipe', 'garden', *args) == 0 and 'none added' in box.out.lower(), box.out
+    assert box.run('--recipe', 'garden') == 0 and 'No terminal to ask, so none added' in box.out
+    assert box.run('-y', '--recipe', 'garden') == 0 and 'has no yes, so none added' in box.out
     assert box.run('--recipe', 'garden', '--dry-run') == 0 and 'Order "seeds"' in box.out and '(frost - 10wk)' in box.out
     assert box.run('--recipe') == 0 and 'garden         A garden  (4 tasks)' in box.out
     assert not box.tasks()
@@ -214,3 +214,24 @@ def test_the_registrys_own(box, name):
         assert r.returncode == 0 and 'Measure' in r.stdout and 'Mulch' not in r.stdout, r.stdout + r.stderr
     assert box.task(f'+{name}', 'delete').returncode == 0                   # the one command that takes it away
     assert set(box.tasks()) == {'my'}
+
+
+def page():
+    return (ROOT / 'recipes/README.md').read_text()
+
+
+def test_the_page_has_every_recipe_on_the_menu():
+    import re
+    on_it = set(re.findall(r'^\| \[`([\w-]+)`\]\(\1\.recipe\)', page(), re.M))
+    assert on_it == {p.stem for p in (ROOT / 'recipes').glob('*.recipe')}
+
+
+def test_the_pages_example_works(box):
+    example = page().split('called `move.recipe`:\n\n```\n')[1].split('```')[0]
+    (box.tmp / 'move.recipe').write_text(example)
+    assert box.run('--recipe', './move.recipe', '--dry-run') == 0 and '(move - 4wk)' in box.out
+    assert box.run('--recipe', './move.recipe', answers=[str(FROST), '']) == 0, box.out
+    t = box.tasks()
+    assert set(t) == {'Collect', 'Pack', 'Change', 'Hand'} and local_day(t['Hand']['due']) == FROST + timedelta(days=1)
+    assert t['Collect']['annotations'] and t['Change']['priority'] == 'H' and 'shop' in t['Collect']['tags']
+    assert box.task('+pack', '+move', 'delete').returncode == 0 and not box.tasks()

@@ -197,7 +197,6 @@ def test_list_and_mistakes(box):
     assert box.run('--recipe') == 0
     assert 'base' in box.out and 'What everyone needs  (1 app)' in box.out and 'More of it  (2 apps)' in box.out
     assert box.run('--recipe', 'base', 'more', '--dry-run') == 1 and 'one recipe at a time' in box.out
-    assert box.run('--yes') == 1 and 'goes with --recipe' in box.out
 
 
 def test_recipes_come_with_the_index(tmp_path, monkeypatch):

@@ -10,6 +10,7 @@ use everywhere
 use nb
 use hledger
 app stop-started
+app geo
 app gamify
 app tw-vim
 app tw-tui

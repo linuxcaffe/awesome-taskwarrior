@@ -178,14 +178,20 @@ def test_an_update_offers_only_what_is_new(box):
     assert 'a pack of 1 task:' in box.out and list(box.tasks()) == ['One thing more'], box.out
 
 
-def test_a_recipe_asks_once_and_yes_adds_none(box):
+def test_a_recipe_asks_once_and_needs_a_terminal_or_yes(box):
     box.app('two', '[go] Start two\n')
     (box.repo / 'recipes').mkdir()
     (box.repo / 'recipes/r.recipe').write_text('app one\napp two\n')
-    assert box.run('--recipe', 'r', '--yes') == 0 and 'tw --packs one and tw --packs two' in box.out and not box.tasks()
-    (box.config / '.tw_manifest').unlink()
+    assert box.run('--recipe', 'r') == 1 and not box.tasks()
     assert box.run('--recipe', 'r', answers='\n\n') == 0
     assert box.out.count('Add them') == 1 and len(box.tasks()) == 4 and 'project:tw.setup' in box.out
+
+
+def test_yes_adds_them(box):
+    box.app('two', '[go] Start two\n')
+    (box.repo / 'recipes').mkdir()
+    (box.repo / 'recipes/r.recipe').write_text('app one\napp two\n')
+    assert box.run('--recipe', 'r', '--yes') == 0 and len(box.tasks()) == 4, box.out
 
 
 def test_removing_offers_to_delete_the_unfinished(box):

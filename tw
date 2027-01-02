@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.35.0
+Version: 2.36.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,17 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.36.0:
+- Added: tw -y (--yes) answers yes, anywhere: to tw's own questions (tw -y -u, tw -y --recipe capture), and to task's
+  (tw -y +sample delete). Installers aren't asked anything then either. Still asked: what has no yes (a date), a command
+  without a filter, whether to change the other repeats of a recurring task, and replacing Taskwarrior 3.x
+- Changed: --yes adds a recipe's and a pack's tasks too
+- Added: before tw installs or updates anything it looks at Taskwarrior itself. 3.x: switch to 2.6, try tw beside it in
+  ~/tw-try, or stop. None: offers to install it. An older 2.6: says once that there's a newer one
+- Added: requires_taskwarrior= in a .meta is looked at: an app that needs a newer one isn't installed. What only part of
+  an app or recipe needs: `needs=2.7: what` in the .meta, `# needs: 2.7: what` in the recipe
+- Tests: tests/test_tw_yes.py, tests/test_tw_task_check.py
 
 Updates in v2.35.0:
 - Added: a recipe can hold tasks: `[seeds] Order seeds  due: frost - 10wk  after: beds`, with indented notes, and one
@@ -457,7 +468,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.35.0"
+VERSION = "2.36.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -904,13 +915,13 @@ TW_FLAGS = [
     Flag('-u', '--update',              'opt',  'Update an application (all if no name)', '[APP]', 'installed'),
     Flag('',   '--verify',              'arg',  'Verify application checksums', 'APP', 'installed'),
     Flag('-v', '--version',             'flag', 'Show tw and taskwarrior versions'),
-    Flag('',   '--yes',                 'flag', "Don't ask, with --recipe and -I +TAG"),
     Flag('-V', '--vit',                 'flag', 'Open a report in vit', '[cmd]', passthrough=True),
+    Flag('-y', '--yes',                 'flag', "Answer yes to tw's questions and task's", '[cmd]', passthrough=True),
 ]
 TW_SHORT_FLAGS = [f.short for f in TW_FLAGS if f.short and not f.hidden]
 TW_LONG_FLAGS = [f.long for f in TW_FLAGS if not f.hidden]
 TW_HIDDEN_FLAGS = [f.long for f in TW_FLAGS if f.hidden]
-TW_PREFIX_FLAGS = ('--debug', '--timing')
+TW_PREFIX_FLAGS = ('--debug', '--timing')       # -y too: main takes it off first
 
 
 def _flag_names(f):
@@ -951,6 +962,27 @@ def run_task(args, **kwargs):
         return subprocess.CompletedProcess(argv, 127, '', '')
     kwargs.setdefault('check', False)
     return subprocess.run(argv, executable=exe, **kwargs)
+
+
+_yes = False            # tw -y
+
+
+def _can_ask():
+    """Is there an answer to be had: a terminal, or -y"""
+    return _yes or sys.stdin.isatty()
+
+
+def _answer(prompt):
+    """input(prompt), or yes with -y. Only for what yes is an answer to"""
+    if _yes:
+        print(f"{prompt}yes")
+        return 'y'
+    return input(prompt)
+
+
+# What -y tells task. Taskwarrior still asks about a command without a filter, which would change every task, and
+# about the other repeats of a recurring task (recurrence.confirmation): those are other questions
+YES_TO_TASK = ['rc.confirmation=no', 'rc.bulk=0']
 
 
 def _stray_copies_note(app_name):
@@ -1762,6 +1794,7 @@ class Recipe:
         self.also = []              # worth a look, not installed
         self.tasks = []             # [RecipeTask]
         self.ask = None             # (name, question): the date theirs count from
+        self.needs = []             # '2.7: what': the Taskwarrior some of it needs
         self._read(name, None, ())
         for t in self.tasks:
             for start, _ in t.dates.values():
@@ -1856,6 +1889,9 @@ class Recipe:
             also = re.match(r'#\s*also:(.*)', line)
             if also:
                 self.also += [a for a in re.split(r'[\s,]+', also[1]) if a and a not in self.also]
+            needs = re.match(r'#\s*needs:\s*(.+)', line)
+            if needs:
+                self.needs.append(needs[1])
             if not line or line.startswith('#'):
                 continue
             if words[0] == 'use' and len(words) == 2:
@@ -2494,11 +2530,11 @@ class AppManager:
             return True
         print(f"[tw] [!] {chosen} is the station that installs and updates (tw.update_station); this is {here}.")
         print(f"[tw]     ~/.task is shared: run tw there, and {here} gets it with gittw sync.")
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print(f"[tw] Not going to {action} {app_name} here without a terminal to ask.")
             return False
         try:
-            answer = input(f"[tw] {action.capitalize()} {app_name} on {here} anyway? [y/N]: ")
+            answer = _answer(f"[tw] {action.capitalize()} {app_name} on {here} anyway? [y/N]: ")
         except EOFError:
             answer = ''
         return answer.strip().lower() == 'y'
@@ -2532,7 +2568,8 @@ class AppManager:
                 text = ''.join(_read_lines(f))      # `echo … >>` would join its line to an unfinished one
                 if text and text != f.read_text():
                     f.write_text(text)
-            result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env())
+            result = subprocess.run(['bash', str(installer_path), action], env=self._installer_env(),
+                                    stdin=subprocess.DEVNULL if _yes else None)
             return result.returncode == 0
         except OSError as e:
             print(f"[tw] [X] Error running installer: {e}")
@@ -2591,13 +2628,13 @@ class AppManager:
             print("[tw] [OK] Every setting keeps its value (compared with task _show)")
         if dry_run:
             return True
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print("[tw] No terminal to ask; nothing changed")
             return True
         if not self.may_change_here('order', 'the includes'):
             return False
         try:
-            answer = input(f"[tw] Go ahead? {'[y/N]' if diff else '[Y/n]'}: ").strip().lower()
+            answer = _answer(f"[tw] Go ahead? {'[y/N]' if diff else '[Y/n]'}: ").strip().lower()
         except EOFError:
             answer = 'n'
         if not (answer == 'y' or not answer and not diff):
@@ -2642,6 +2679,10 @@ class AppManager:
             if not installer_path or not installer_path.exists():
                 print(f"[tw] [X] Installer not found: {app_name}")
                 return False
+            needs, have = (self.registry.get_meta(app_name) or MetaFile()).get('requires_taskwarrior'), self.task_version()
+            if needs and _version_key(have) and _version_key(have) < _version_key(needs) and app_name != 'taskwarrior':
+                print(f"[tw] [X] {app_name} needs Taskwarrior {needs} or later, and this is {have}: tw -I taskwarrior")
+                return False
             debug(f"AppManager.install: Installer path: {installer_path}", 2)
 
             if dry_run:
@@ -2678,6 +2719,154 @@ class AppManager:
     # what runs. A station with its own hooks.location (tw-mobilize: ~/.task/hooks.d/<station>, in its
     # local.rc) runs only the hooks linked there, and files outside ~/.task never travel.
 
+    # ── Taskwarrior itself ────────────────────────────────────────────────────
+
+    @staticmethod
+    def task_version():
+        """'2.6.2'; '' without a task, or when it doesn't say"""
+        if not shutil.which('task'):
+            return ''
+        r = run_task(['--version'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
+        m = re.match(r'\d+\.\d+\S*', (r.stdout or '').strip())
+        return m[0] if m else ''
+
+    def _say_need(self, need):
+        """`2.7: what`, when this Taskwarrior is older"""
+        m, have = re.match(r'(\d+(?:\.\d+)+):?\s*(.*)', need), self.task_version()
+        if m and _version_key(have) and _version_key(have)[:2] < _version_key(m[1])[:2]:
+            print(f"[tw] [!] Needs Taskwarrior {m[1]}, and this is {have}, so it won't work here: {m[2]}")
+
+    def recipe_brings_task(self, name):
+        try:
+            return 'taskwarrior' in Recipe(name, self.registry).apps
+        except ValueError:          # install_recipe says what's wrong with it
+            return True
+
+    def taskwarrior_ready(self, dry_run=False, brings_it=False):
+        """Before anything is installed or updated: is there a Taskwarrior it can work with? True: go on. False: no, and
+        nothing was done. None: the user chose otherwise. brings_it: what's to come installs Taskwarrior where there's none."""
+        have = self.task_version()
+        key = _version_key(have)
+        if not shutil.which('task'):
+            if brings_it or dry_run:
+                return True
+            if not _can_ask():
+                print("[tw] [!] Taskwarrior isn't installed: tw -I taskwarrior")
+                return True
+            try:
+                answer = _answer("[tw] Taskwarrior isn't installed. Install it first? [Y/n]: ").strip().lower()
+            except EOFError:
+                answer = 'n'
+            if answer not in ('', 'y', 'yes'):
+                return True
+            if self.install('taskwarrior'):
+                return True
+            print("[tw] [X] Nothing else installed")
+            return False
+        if key and key[0] >= 3:
+            return self._task_is_3(have, dry_run)
+        newest = self.registry.get_meta('taskwarrior')
+        newest = _version_key(newest.get('version'))[:3] if newest else ()
+        if (2, 6) <= key < newest and not dry_run:
+            told = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state') / 'tw' / 'told-of-task'
+            new = '.'.join(map(str, newest))
+            if not told.is_file() or told.read_text().strip() != new:
+                print(f"[tw] Taskwarrior {have} is fine. {new} is the same with fixes: tw -I taskwarrior (said once)")
+                with contextlib.suppress(OSError):
+                    told.parent.mkdir(parents=True, exist_ok=True)
+                    told.write_text(new + '\n')
+        return True
+
+    def _task_is_3(self, have, dry_run):
+        print(f"[tw] [!] This is Taskwarrior {have}. tw and its apps are made for Taskwarrior 2, and many of them can't work with 3.x:\n"
+              "[tw]     it keeps its tasks in another kind of file, and syncs another way.")
+        if dry_run:
+            return True
+        if _yes or not sys.stdin.isatty():      # it removes a program: that wants a yes of its own
+            print("[tw] [X] Nothing installed. In a terminal, without -y, tw offers to switch, or to try it beside 3.x.\n"
+                  "[tw]     To switch: tw -I taskwarrior (it saves your tasks first)")
+            return False
+        print("[tw]   1  Switch to Taskwarrior 2.6. Your tasks are saved first, and it asks once more\n"
+              "[tw]   2  Keep 3.x, and try ours beside it: in a folder of its own, ~/tw-try, with sample tasks\n"
+              "[tw]   3  Stop here")
+        try:
+            answer = input("[tw] Which one? [1/2/3, Enter is 3]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            answer = ''
+        if answer == '1':
+            self.install('taskwarrior')
+            now = self.task_version()
+            if now and _version_key(now)[0] == 2:
+                saved = Path.home() / f'tasks-from-{have}.json'
+                if saved.is_file():
+                    print(f"[tw] Your tasks from {have} aren't in it yet. To bring them in: task import {_portable(str(saved))}")
+                return True
+            print("[tw] [X] Nothing else installed")
+            return False
+        if answer == '2':
+            return None if self.try_beside() else False
+        print("[tw] Nothing installed")
+        return None
+
+    TRY_START = """\
+#!/bin/sh
+# Taskwarrior 2.6 and tw, in this folder only: your own tasks and programs aren't touched. Made by tw.
+# start: a shell in it. start CMD: one command. To be rid of it all: delete this folder
+cd "$(dirname "$0")" || exit 1
+unset TASKRC TASKDATA TW_TASK_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+export HOME="$PWD" PATH="$PWD/.task/scripts:$PWD/.local/bin:$PATH"
+[ $# -eq 0 ] || exec "$@"
+echo "Taskwarrior $(task --version) and tw, to try. Look around: task next, tw --recipe, tw --help. To leave: exit"
+exec bash --rcfile "$HOME/.bashrc" -i
+"""
+
+    def try_beside(self):
+        """A home folder of its own with Taskwarrior 2.6, tw and the sample tasks, next to whatever is installed"""
+        home = Path.home() / 'tw-try'
+        start, shown = home / 'start', _portable(str(home)) if _portable(str(home)).startswith('~') else str(home)
+        if os.environ.get('TERMUX_VERSION') or 'com.termux' in os.environ.get('PREFIX', ''):
+            print("[tw] [X] In Termux there's one Taskwarrior for all, so no second one beside it")
+            return False
+        if start.is_file():
+            print(f"[tw] It's there already. To go in: {shown}/start")
+            return True
+        if home.exists() and any(home.iterdir()):
+            print(f"[tw] [X] {shown} exists, and it isn't tw's: left alone")
+            return False
+        meta = self.registry.get_meta('taskwarrior')
+        stage = meta and self._stage_downloads('taskwarrior', meta)
+        if not stage:
+            return False
+        try:
+            blind = home / '.local' / 'bin' / 'task'        # first on the PATH, it says nothing: then the installer sees
+            blind.parent.mkdir(parents=True)                # no 3.x to replace, and its build takes this one's place
+            blind.write_text('#!/bin/sh\n')
+            blind.chmod(0o755)
+            for d in ('scripts', 'config', 'hooks'):
+                (home / '.task' / d).mkdir(parents=True, exist_ok=True)
+            env = {k: v for k, v in self._installer_env().items() if not k.startswith(('TASK', 'TW_', 'XDG_')) and not k.endswith('_DIR')}
+            env.update(HOME=str(home), PATH=f"{blind.parent}{os.pathsep}{env.get('PATH', os.defpath)}")
+            print("[tw] Building Taskwarrior there, which takes a few minutes")
+            r = subprocess.run(['bash', str(stage / 'install.sh')], env=env, stdin=subprocess.DEVNULL)
+            if r.returncode or blind.read_bytes() == b'#!/bin/sh\n':
+                shutil.rmtree(home)
+                print(f"[tw] [X] That didn't work (above: why). {shown} is gone again, and nothing else changed")
+                return False
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+        (home / '.taskrc').write_text('# Taskwarrior, to try: this folder only\ndata.location=~/.task\nnews.version=2.6.0\n')
+        (home / '.bashrc').write_text("PS1='(tw-try) \\w \\$ '\n")
+        own = home / '.task' / 'scripts' / 'tw'
+        shutil.copy(Path(__file__).resolve(), own)
+        own.chmod(0o755)
+        start.write_text(self.TRY_START)
+        start.chmod(0o755)
+        source = ['--from', str(self.paths.source.folder)] if self.paths.source else []
+        subprocess.run([str(start), str(own), '-y', *source, '--recipe', 'sample'], stdin=subprocess.DEVNULL)
+        print(f"\n[tw] [+] Ready. To go in: {shown}/start\n[tw]     To be rid of it: rm -r {shown}\n[tw]     Nothing outside it changed")
+        return True
+
     # ── Recipes ───────────────────────────────────────────────────────────────
 
     def show_recipes(self):
@@ -2697,7 +2886,7 @@ class AppManager:
             print(f"  {name:14s} {about}" + (f"  ({has})" if has else ''))
         return True
 
-    def install_recipe(self, name, dry_run=False, yes=False):
+    def install_recipe(self, name, dry_run=False):
         """tw --recipe NAME: say what it does, ask, install the apps that aren't here, write the
         settings. An app that fails doesn't stop the rest; the recipe run again does what's left."""
         try:
@@ -2705,22 +2894,22 @@ class AppManager:
         except ValueError as e:
             print(f"[tw] [X] {e}")
             return False
-        ok = self._install_set(recipe, f'tw --recipe {name}', dry_run, yes)
+        ok = self._install_set(recipe, f'tw --recipe {name}', dry_run)
         if ok is None:                                  # said no
             return True
         return self._offer_recipe_tasks(recipe, f'tw --recipe {name}', dry_run) and ok
 
-    def install_tagged(self, tag_filter, dry_run=False, yes=False):
+    def install_tagged(self, tag_filter, dry_run=False):
         """tw -I +TAG: the apps tw -l +TAG lists, as if they were a recipe"""
         metas = self.registry.get_metas(self.registry.list_apps())
         apps = [a for a, m in metas.items() if tag_filter.matches(m.get_tags())]
         if not apps:
             print(f"[tw] [X] No app in the registry has {tag_filter} (tw --tags lists the tags)")
             return False
-        chosen = SimpleNamespace(label=str(tag_filter), description='apps with that tag', apps=apps, sections={}, also=[], tasks=[])
-        return self._install_set(chosen, f'tw -I {tag_filter}', dry_run, yes) is not False
+        chosen = SimpleNamespace(label=str(tag_filter), description='apps with that tag', apps=apps, sections={}, also=[], tasks=[], needs=[])
+        return self._install_set(chosen, f'tw -I {tag_filter}', dry_run) is not False
 
-    def _install_set(self, recipe, command, dry_run, yes):
+    def _install_set(self, recipe, command, dry_run):
         """Show, ask, install. None when the answer was no"""
         metas = self.registry.get_metas(recipe.apps) if recipe.apps else {}
         unknown = [a for a in recipe.apps if a not in metas]
@@ -2741,13 +2930,15 @@ class AppManager:
         print(f"[tw] {recipe.label}" + (f": {recipe.description}" if recipe.description else ''))
         for title, apps in (('To install', todo), ('Already here', here), ('Not for this station', elsewhere)):
             if apps:
-                print(textwrap.fill(', '.join(apps), 100, initial_indent=f'  {title + ":":22s}', subsequent_indent=' ' * 24))
+                print(textwrap.fill(', '.join(apps), 100, break_on_hyphens=False, initial_indent=f'  {title + ":":22s}', subsequent_indent=' ' * 24))
         if settings:
             print(f"  {'Settings:':22s}{len(settings)}, " + ('for' if write else 'already in')
                   + f" {_portable(str(rc))} (yours win over them)")
             if write:
                 print(''.join(f'{"":24s}{l}\n' for l in settings), end='')
         also = [a for a in recipe.also if a not in recipe.apps and not self.manifest.is_installed(a)]
+        for need in recipe.needs:
+            self._say_need(need)
         if also:
             print(f"  {'Also worth a look:':22s}{', '.join(also)} (tw -i APP)")
         if not todo and not write:
@@ -2756,17 +2947,16 @@ class AppManager:
             return True
         if dry_run:
             return True
-        if not yes:
-            if not sys.stdin.isatty():
-                print("[tw] [X] No terminal to ask; nothing installed (--yes goes ahead)")
-                return False
-            try:
-                answer = input("[tw] Go ahead? [Y/n]: ").strip().lower()
-            except EOFError:
-                answer = 'n'
-            if answer not in ('', 'y', 'yes'):
-                print("[tw] Nothing installed")
-                return None
+        if not _can_ask():
+            print("[tw] [X] No terminal to ask; nothing installed (--yes goes ahead)")
+            return False
+        try:
+            answer = _answer("[tw] Go ahead? [Y/n]: ").strip().lower()
+        except EOFError:
+            answer = 'n'
+        if answer not in ('', 'y', 'yes'):
+            print("[tw] Nothing installed")
+            return None
 
         failed = []
         for i, app in enumerate(todo, 1):
@@ -2899,7 +3089,7 @@ class AppManager:
             print(f"[tw] {app} comes with a pack of {len(mine)} task{'s' * (len(mine) > 1)}:")
             for t in mine:
                 print(f"       {t.description}")
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print(f"[tw] No terminal to ask, so none added. To add them: {again}")
             return True
         add = self._ask_which(new)
@@ -2923,7 +3113,7 @@ class AppManager:
     def _ask_which(new):
         """Those of these tasks to add; None without an answer"""
         try:
-            answer = input(f"[tw] Add {'them' if len(new) > 1 else 'it'} to your tasks? [Y/n/choose]: ").strip().lower()
+            answer = _answer(f"[tw] Add {'them' if len(new) > 1 else 'it'} to your tasks? [Y/n/choose]: ").strip().lower()
             if answer not in ('c', 'choose'):
                 return list(new) if answer in ('', 'y', 'yes') else []
             add = []
@@ -2963,11 +3153,14 @@ class AppManager:
             for t in tasks:
                 print(f"{'':24s}{t.description}" + (f"  ({t.when()})" if t.dates else ''))
             return True
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print(f"[tw] It comes with {n}. No terminal to ask, so none added. To add them: {command}")
             return True
         today = datetime.now().date()
         answers, year = {'today': today}, today.year
+        if recipe.ask and not sys.stdin.isatty():
+            print(f"[tw] It comes with {n}, and asks: {recipe.ask[1]} That has no yes, so none added. In a terminal: {command}")
+            return True
         if recipe.ask:
             name, question = recipe.ask
             last = max([t.dates[k][1] for t in tasks for k in t.dates if t.dates[k][0] == name], default=0)
@@ -3120,10 +3313,10 @@ class AppManager:
         print(f"[tw] Still open from {app_name}'s pack:")
         for t in open_:
             print(f"       {t['description']}")
-        if not sys.stdin.isatty():
+        if not _can_ask():
             return
         try:
-            answer = input(f"[tw] Delete {'them' if len(open_) > 1 else 'it'} too? [y/N]: ").strip().lower()
+            answer = _answer(f"[tw] Delete {'them' if len(open_) > 1 else 'it'} too? [y/N]: ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             answer = ''
         if answer in ('y', 'yes'):
@@ -3191,6 +3384,8 @@ class AppManager:
     def _station_notes(self, app_name, meta=None):
         """After an install or update: what this station does with it."""
         meta = meta or self.registry.get_meta(app_name)
+        if meta and meta.get('needs'):
+            self._say_need(meta.get('needs'))
         unsuited = meta and self.not_for_here(meta)
         if unsuited:
             print(f"[tw] [!] {app_name} is marked {unsuited}; this station is {self.station_platform()}")
@@ -3329,7 +3524,7 @@ class AppManager:
         if old_version == new_version:
             print(f"[tw] Already at v{new_version}")
             try:
-                response = input("[tw] Reinstall anyway? [y/N]: ").strip().lower()
+                response = _answer("[tw] Reinstall anyway? [y/N]: ").strip().lower()
             except EOFError:
                 response = 'n'
             if response != 'y':
@@ -3455,11 +3650,11 @@ class AppManager:
         if self._is_checkout(own):
             print(f"[tw] [!] This tw is a git checkout ({_portable(str(own.resolve()))}): update it with git pull")
             return False
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print("[tw] No terminal to ask; nothing updated")
             return True
         try:
-            answer = input("[tw] Update tw? [Y/n]: ").strip().lower()
+            answer = _answer("[tw] Update tw? [Y/n]: ").strip().lower()
         except EOFError:
             answer = 'n'
         if answer not in ('', 'y', 'yes'):
@@ -3516,11 +3711,11 @@ class AppManager:
             print(f"[tw]   {app}: v{have} -> v{new}")
         if dry_run:
             return True
-        if not sys.stdin.isatty():
+        if not _can_ask():
             print("[tw] No terminal to ask; nothing updated. One at a time: tw -u APP")
             return True
         try:
-            answer = input("[tw] Update all? [Y/n]: ").strip().lower()
+            answer = _answer("[tw] Update all? [Y/n]: ").strip().lower()
         except EOFError:
             answer = 'n'
         if answer not in ('', 'y', 'yes'):
@@ -4412,11 +4607,12 @@ Usage:
   tw --recipe <name>                   Show, ask, install
   tw --recipe ./mine.recipe            One of your own
   tw --from ~/dev --recipe <name>      From local files (tw --help from)
-  tw --recipe <name> --yes             Don't ask: for scripts. Adds no tasks
+  tw -y --recipe <name>                Don't ask: yes to all of it
 
 What's in One:
   # Capture: out of your head, fast    The first comment says what it's for
   # also: gamify                       Worth a look: named, not installed
+  # needs: 2.7: what won't work        For part of it: said to who has an older one
   use start                            Another recipe, all of it
   app wikitags                         An app in the registry (tw -l)
   report.inbox.filter=project.none:    Any other line: as in .taskrc
@@ -4442,6 +4638,27 @@ How it Works:
     finished or deleted, a new set
   - To undo: tw -r <app>, and delete the recipe's part of recipes.rc; for its tasks:
     task +pack +<name> delete
+""",
+    'yes': """
+Yes to Questions (tw -y, tw --yes)
+==================================
+
+  tw -y -u                      Update everything there's an update for
+  tw -y --recipe capture        Install it all, its tasks too
+  tw -y +sample delete          task's questions: for any number of tasks
+  tw -u -y                      With tw's own flags it can come later, too
+
+It goes before a task command, not after: in `tw add buy -y glue` it's text.
+An installer that wants to know something gets no answer, and does what it does
+by default.
+
+Still Asked:
+  - What has no yes, like a date a recipe counts from. Without a terminal its
+    tasks are left out
+  - A command without a filter, which would change every task
+  - Whether to change the other repeats of a recurring task as well
+  - Replacing Taskwarrior 3.x: tw stops there and says how
+  - Hooks and wrappers that ask something themselves
 """,
     'packs': """
 Packs (tw --packs)
@@ -5437,7 +5654,7 @@ def pass_through_to_task(args, debug_wrapper=False):
                 return wrapper_mgr.run_through_filters(args, debug_wrapper=debug_wrapper, report=report, pager=pager)
 
         with ctrl_c_is_theirs():
-            rc = run_task(args, env=wrapper_mgr.task_env).returncode
+            rc = run_task([*(YES_TO_TASK if _yes else []), *args], env=wrapper_mgr.task_env).returncode
         return 130 if rc == -signal.SIGINT else rc
 
     except Exception as e:
@@ -6121,6 +6338,11 @@ def main():
     if debug_wrapper:
         print(f"[tw-debug] sys.argv = {sys.argv}", file=sys.stderr)
     
+    global _yes
+    while sys.argv[1:2] in (['-y'], ['--yes']):
+        _yes = True
+        del sys.argv[1]
+
     # Check if we have any arguments
     if len(sys.argv) < 2:
         # No arguments, pass empty to argparse to show help
@@ -6197,6 +6419,8 @@ def main():
         print(f"[tw-debug] Parsed args: {vars(args)}", file=sys.stderr)
         print(f"[tw-debug] Final remaining: {remaining}", file=sys.stderr)
     
+    _yes = _yes or args.yes
+
     # Initialize paths
     paths = PathManager()
     paths.init_directories()
@@ -6376,8 +6600,9 @@ def main():
     
     # After a tag too: tw -u +hook --dry-run
     if args.install or args.update is not None:
-        args.dry_run, args.yes = args.dry_run or '--dry-run' in remaining, args.yes or '--yes' in remaining
-        remaining = [a for a in remaining if a not in ('--dry-run', '--yes')]
+        args.dry_run = args.dry_run or '--dry-run' in remaining
+        _yes = _yes or '--yes' in remaining or '-y' in remaining
+        remaining = [a for a in remaining if a not in ('--dry-run', '--yes', '-y')]
         strange = [a for a in remaining if a.startswith('--')]
         if strange:
             print(f"[tw] Error: not a tag, and not for here: {' '.join(strange)}")
@@ -6405,12 +6630,13 @@ def main():
         if remaining and not (by_tag and len(tag_args) == len(remaining)):
             print(f"[tw] Error: one app at a time, or tags: tw -I APP, tw -I +TAG -TAG (not: {' '.join(remaining)})")
             return 1
-        if by_tag and args.yes:         # nor do the installers ask
-            with open(os.devnull) as null:
-                os.dup2(null.fileno(), 0)
+        if args.install != 'taskwarrior' or _yes:
+            ready = app_manager.taskwarrior_ready(args.dry_run, brings_it=args.install == 'taskwarrior')
+            if not ready:
+                return 1 if ready is False else 0
         if not _shared_station_ok(app_manager, 'install', args.install, args.dry_run):
             return 1
-        ok = app_manager.install_tagged(TagFilter([args.install, *tag_args]), args.dry_run, args.yes) if by_tag \
+        ok = app_manager.install_tagged(TagFilter([args.install, *tag_args]), args.dry_run) if by_tag \
             else app_manager.install(args.install, dry_run=args.dry_run)
         app_manager.offer_packs(app_manager.installed_now)
         return 0 if ok else 1
@@ -6419,20 +6645,19 @@ def main():
         show_dev_mode_if_needed()
         return 0 if app_manager.show_packs(args.packs or (app_names[0] if app_names else ''), args.dry_run) else 1
     
-    if args.recipe is not None or args.yes:
-        if args.recipe is None or remaining:
-            print("[tw] Error: " + (f"one recipe at a time, and its flags before or right after it: {' '.join(remaining)}"
-                                    if args.recipe is not None else "--yes goes with --recipe NAME or -I +TAG"))
+    if args.recipe is not None:
+        if remaining:
+            print(f"[tw] Error: one recipe at a time, and its flags before or right after it: {' '.join(remaining)}")
             return 1
         show_dev_mode_if_needed()
         if not args.recipe:
             return 0 if app_manager.show_recipes() else 1
-        if args.yes:            # nor do the installers
-            with open(os.devnull) as null:
-                os.dup2(null.fileno(), 0)
+        ready = app_manager.taskwarrior_ready(args.dry_run, brings_it=app_manager.recipe_brings_task(args.recipe))
+        if not ready:
+            return 1 if ready is False else 0
         if not _shared_station_ok(app_manager, 'install', args.recipe, args.dry_run):
             return 1
-        ok = app_manager.install_recipe(args.recipe, args.dry_run, args.yes)
+        ok = app_manager.install_recipe(args.recipe, args.dry_run)
         app_manager.offer_packs(app_manager.installed_now)
         return 0 if ok else 1
 
@@ -6456,6 +6681,10 @@ def main():
     if args.update is not None:
         show_dev_mode_if_needed()
         app = args.update or (app_names[0] if app_names else '')      # tw -u --dry-run APP
+        if app != 'taskwarrior' and app not in SELF_NAMES or _yes and app == 'taskwarrior':
+            ready = app_manager.taskwarrior_ready(args.dry_run, brings_it=True)
+            if not ready:
+                return 1 if ready is False else 0
         if not _shared_station_ok(app_manager, 'update', app or 'every app', args.dry_run):
             return 1
         if not app:

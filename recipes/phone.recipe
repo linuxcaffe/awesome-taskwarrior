@@ -1,6 +1,6 @@
 # Phone: small screen, one thumb, out and about (Android, in Termux)
 # also: taskopen, clog, tw2nb, events, recurrence-overhaul, tw2ical
-# taskopen and clog are compiled on the phone: not on a data plan. geo joins here once it's in the registry
+# taskopen and clog are compiled on the phone: a few minutes, and some data
 use capture            # less to type, and `task inbox` for sorting later
 
 # The same tasks as at home, and buttons on your home screen
@@ -16,7 +16,8 @@ app fzf
 
 # It's always in your pocket: it can ring, and hide what isn't for now
 app alarms
-app tod-filter
+app geo                # what you can't do from here is out of sight
+app tod-filter         # and what isn't for now
 
 # Notes and the clock, wherever you are
 app annn

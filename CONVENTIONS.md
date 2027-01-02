@@ -239,6 +239,11 @@ an answer uses `tw_needs_pty`, or skips the question under `TW_NOINTERACT` with 
   untracked `local.rc`. **`platforms=`** in `.meta` (`desktop`, `mobile`, comma-separated; absent = any)
   says which kinds suit an app: set it for an app that needs a desktop (systemd units, GUI popups,
   `notify-send`). `tw -l` marks an app not at work on this station `[~]`.
+- **Which Taskwarrior** (tw 2.36.0): `requires_taskwarrior=2.6.0` in `.meta` is the oldest the app works with, and `tw`
+  doesn't install it on an older one. When only part of it needs a newer one: `needs=2.7: what won't work`, said at install.
+  In a recipe: `# needs: 2.7: what`. `tw` itself stops at 3.x, so an installer needn't look.
+- **`tw -y` means no questions:** an installer then gets no stdin. Ask with `read`, take end of input as your default, and keep
+  `/dev/tty` for what must never go by itself.
 - **`awesome.rc`** is the developer side: where each app's repo lives, and its flags
   (`envar_ready`, `tw_web`, `status`, …) for `make-awesome.py --fleet`.
 - **Checksums are checked, for code.** `tw -I` / `tw -u` fetch each `files=` entry from the head of the
