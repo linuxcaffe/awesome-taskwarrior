@@ -1,0 +1,5 @@
+# geo: after installing (tw --packs geo)
+[pin] Pin your first place, and hide what you can't do from here   done-if: config/geo.rc
+    Standing in the shop: tw geo pin @shop 200 (metres)
+    Tag what you need there +@shop, then switch it on: tw @+ geo
+    On Android, allow Termux:API to read the location: geo says how

@@ -1,0 +1,21 @@
+# geo.meta
+# Tags get places, and a context hides what you can't do from here (tw geo pin @shop, tw @+ geo)
+
+name=geo
+version=0.2.0
+type=wrapper
+description=Tags get places, and a context hides what you can't do from here (tw geo pin @shop, tw @+ geo)
+repo=https://github.com/linuxcaffe/tw-geo
+base_url=https://raw.githubusercontent.com/linuxcaffe/tw-geo/main
+files=geo:script,README.md:doc
+tags=geo, location, places, context, filter, focus, mobile, android, termux, gps
+
+checksums=c09d3f59fd93865f1030a6ac4a823dc0ced394bf0064889084923eac0fbe2c83,068c1670e80ad1b6af80d7b63c17f4e27bc43cb3ec60591722303d30ab7854bb
+
+author=linuxcaffe + Claude
+license=MIT
+requires_taskwarrior=2.6.0
+
+wrapper.1.keyword=geo
+wrapper.1.script=geo
+wrapper.1.type=command
