@@ -419,6 +419,10 @@ An app that does nothing, or not its job, until a person has done something says
 - **`[name]` is for good:** the task's UUID is made of it, so a new name is a new task for everyone who has the old one.
   The words after it can change; tasks already added keep the old ones.
 - **Indented lines** become annotations, in order. All of it is text: nothing in a pack is ever run.
+- **`{this}`, `{connect}`** in a note is that step's UUID, its first 8 characters (2.39.0): `task {this} done` can be typed as it stands. Use
+  it where a step of the pack or recipe is meant, and "ID" where it's the reader's own task.
+- **In a page**, write the UUID itself, only of an app's step or a recipe's with `# once`: those are the same for everyone, always. `tw --recipe
+  NAME --dry-run` shows a recipe's. `tests/test_tw_uuids.py` checks the ones on our pages.
 - **`done-if: FILE`** (under `~/.task`, or `~/...`; no spaces) is there once the step is done. Without it, people who have used the
   app for a year are offered its first step.
 - **`each-station:`** is for what doesn't travel with `~/.task`. The installer does it where it runs; the task is for the others.

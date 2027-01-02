@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.38.0
+Version: 2.39.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,12 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.39.0:
+- Commands in a recipe's or a pack's notes can be typed as they stand: `task {this} done`, `depends:{paint}`. tw fills in the
+  task's UUID, the first 8 characters, which work wherever an ID does. A name that isn't there is refused
+- `# once` in a recipe: its tasks have the same UUIDs every year, for everyone, so a page can use them (tw --recipe NAME
+  --dry-run shows them). Run again when all of it is finished, it offers to start afresh, in place of the old ones
 
 Updates in v2.38.0:
 - A recipe's tasks start with one that says how they work: how to see only these, and how to be rid of them. tw writes it, so
@@ -477,7 +483,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.38.0"
+VERSION = "2.39.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1759,6 +1765,19 @@ class RegistryManager:
         installer.chmod(0o755)
         return installer
 
+_STEP_REF = re.compile(r'\{([a-z0-9][a-z0-9-]*)\}')
+
+
+def fill_steps(note, this, uuid_of):
+    """`task {this} done`, `depends:{paint}`: the short UUIDs of these steps. ValueError for a name that isn't one"""
+    def short(m):
+        found = uuid_of(this if m[1] == 'this' else m[1])
+        if not found:
+            raise ValueError(f"[{this}] has {{{m[1]}}} in a note, and there is no [{m[1]}]")
+        return found[:8]
+    return _STEP_REF.sub(short, note)
+
+
 class RecipeTask(NamedTuple):
     """A task in a recipe. dates: {'due': (from, days)}, from being 'today' or what the recipe asks."""
     recipe: str             # its name without folder or .recipe
@@ -1770,9 +1789,15 @@ class RecipeTask(NamedTuple):
     tags: list
     priority: str
     project: str
+    once: bool = False      # the same UUID every year
 
     def uuid(self, batch):
-        return pack_uuid(f'{self.recipe}.recipe', self.step, batch)
+        return pack_uuid(f'{self.recipe}.recipe', self.step, '' if self.once else batch)
+
+    def notes_for(self, tasks, batch):
+        """Its notes, with the UUIDs of this set filled in. tasks: all of them, tw's own first"""
+        mine = {t.step: t for t in tasks if t.recipe == self.recipe} | {'about': tasks[0]}
+        return [fill_steps(n, self.step, lambda step: step in mine and mine[step].uuid(batch)) for n in self.notes]
 
     def day(self, name, answers):
         """The date for due and such, or None. Days are counted on the calendar: task subtracts seconds, which ends up a day
@@ -1804,10 +1829,16 @@ class Recipe:
         self.tasks = []             # [RecipeTask]
         self.ask = None             # (name, question): the date theirs count from
         self.ask_event = ''         # the event of tw-events that date is, 'Last frost'
+        self.once = set()           # names of the recipes whose tasks keep their UUIDs: `# once`
         self.needs = []             # '2.7: what': the Taskwarrior some of it needs
         self._read(name, None, ())
         if self.tasks:
-            self.tasks.insert(0, self._about_task())
+            self.tasks = [t._replace(once=t.recipe in self.once) for t in (self._about_task(), *self.tasks)]
+            for t in self.tasks:
+                try:
+                    t.notes_for(self.tasks, '')
+                except ValueError as e:
+                    raise ValueError(f"{t.recipe}: {e}") from None
         for t in self.tasks:
             for start, _ in t.dates.values():
                 if start not in ('today', (self.ask or [''])[0]):
@@ -1824,7 +1855,7 @@ class Recipe:
             f'To see only these: task +{tag} list' + (f'. And what you can do now: task {stem}' if report else ''),
             f'To be rid of them all: task +pack +{tag} delete. It asks first: answer all',
             "More like this: tw --recipe. What your apps would like you to do: tw --packs",
-            'ID stands for the number in front of a task. Done reading? task ID done'], {}, [], [], '', own)
+            'Done reading? task {this} done'], {}, [], [], '', own)
 
     _FIELD = re.compile(r'\s+(due|wait|scheduled|after|tags|priority|project|done-if|depends|recur|until):\s+')
     _WHEN = re.compile(r'([a-z]\w*)(?:\s*([+-])\s*(\d{1,4})\s*(d|days?|w|wks?|weeks?))?')
@@ -1846,8 +1877,8 @@ class Recipe:
             raise ValueError(f"[{m[1]}] has a field twice")
         if m[1] in mine:
             raise ValueError(f"a second [{m[1]}]")
-        if m[1] == 'about':
-            raise ValueError("[about] is the first task, which tw writes itself")
+        if m[1] in ('about', 'this'):
+            raise ValueError("[about] is the first task, which tw writes itself" if m[1] == 'about' else "{this} is a task's own UUID, so no [this]")
         words = lambda key: [w for w in re.split(r'[\s,]+', fields.pop(key, '')) if w]
         after, tags, dates = words('after'), words('tags'), {}
         for a in after:
@@ -1916,6 +1947,8 @@ class Recipe:
             also = re.match(r'#\s*also:(.*)', line)
             if also:
                 self.also += [a for a in re.split(r'[\s,]+', also[1]) if a and a not in self.also]
+            if re.fullmatch(r'#\s*once(:.*)?', line):
+                self.once.add(Path(label).name.removesuffix('.recipe'))
             needs = re.match(r'#\s*needs:\s*(.+)', line)
             if needs:
                 self.needs.append(needs[1])
@@ -2026,12 +2059,23 @@ class Pack:
                 raise ValueError(f"{app}.pack, line {n}: a second [{m[1]}]")
             if '{station}' in m[3] and not m[2]:
                 raise ValueError(f"{app}.pack, line {n}: {{station}} is for an each-station step")
+            if m[1] == 'this':
+                raise ValueError(f"{app}.pack, line {n}: {{this}} is a task's own UUID, so no [this]")
             self.steps.append((m[1], bool(m[2]), m[3], [], m[4] or ''))
+        try:
+            self.tasks(['here'])
+        except ValueError as e:
+            raise ValueError(f"{app}.pack: {e}") from None
 
     def tasks(self, stations):
         """Its PackTasks, an each-station step once for each of these stations."""
+        each_one = {name: each for name, each, *_ in self.steps}
+
+        def filled(note, name, station):
+            uuid_of = lambda step: step in each_one and pack_uuid(self.app, step, station if each_one[step] else '')
+            return fill_steps(note.replace('{station}', '\0'), name, uuid_of).replace('\0', station)
         return [PackTask(self.app, name, station, about.replace('{station}', station),
-                         tuple(note.replace('{station}', station) for note in notes), done_if)
+                         tuple(filled(note, name, station) for note in notes), done_if)
                 for name, each, about, notes, done_if in self.steps for station in (stations if each else [''])]
 
 
@@ -3183,7 +3227,7 @@ exec bash --rcfile "$HOME/.bashrc" -i
         if dry_run:
             print(f"  {'Tasks:':22s}{n}" + (f". It asks: {recipe.ask[1]}" if recipe.ask else ''))
             for t in tasks:
-                print(f"{'':24s}{t.description}" + (f"  ({t.when()})" if t.dates else ''))
+                print(f"{'':24s}" + (f"{t.uuid('')[:8]}  " if t.once else '') + t.description + (f"  ({t.when()})" if t.dates else ''))
             return True
         if not _can_ask():
             print(f"[tw] It comes with {n}. No terminal to ask, so none added. To add them: {command}")
@@ -3227,8 +3271,18 @@ exec bash --rcfile "$HOME/.bashrc" -i
             if have is None:
                 print(f"[tw] [!] It comes with {n}, but Taskwarrior didn't answer. Later: {command}")
                 return False
-            if not have or any(t['status'] not in ('completed', 'deleted') for t in have.values()):
+            yearly = [have[t.uuid(batch)]['status'] for t in tasks if not t.once and t.uuid(batch) in have]
+            if not yearly or any(s not in ('completed', 'deleted') for s in yearly):
                 break
+        if have and all(t.once for t in tasks) and all(t['status'] in ('completed', 'deleted') for t in have.values()):
+            print(f"[tw] You have finished all you had of its {n}. Starting afresh puts new ones in their place, without what you added to them")
+            try:
+                if _answer("[tw] Start afresh? [y/N]: ").strip().lower() not in ('y', 'yes'):
+                    return True
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return True
+            have = {}
         tag = Path(recipe.label).name.removesuffix('.recipe').replace('-', '_')
         context = self._rc_value('context')
         mine = ('rc.context= ' if context and context != 'none' else '') + f'+pack +{tag}'
@@ -3315,7 +3369,7 @@ exec bash --rcfile "$HOME/.bashrc" -i
                     del task['depends']
             if t.notes:         # a second apart, which keeps them in order
                 task['annotations'] = [{'entry': stamp(now + timedelta(seconds=i - len(t.notes))), 'description': note}
-                                       for i, note in enumerate(t.notes)]
+                                       for i, note in enumerate(t.notes_for(tasks, batch))]
             data.append(task)
         return self._import_tasks(data)
 
@@ -3334,7 +3388,8 @@ exec bash --rcfile "$HOME/.bashrc" -i
     def _import_tasks(self, data):
         r = self._task_quietly(['import', '-'], input=json.dumps(data, ensure_ascii=False))      # 2.6.2 breaks an escaped emoji
         debug(f"task import: {r.returncode} {r.stdout} {r.stderr}", 2)
-        return r.returncode == 0 and len(self._tasks_by_uuid([t['uuid'] for t in data]) or ()) == len(data)
+        there = (self._tasks_by_uuid([t['uuid'] for t in data]) or {}).values()
+        return r.returncode == 0 and len(there) == len(data) and all(t['status'] not in ('completed', 'deleted') for t in there)
 
     def show_packs(self, app_name='', dry_run=False):
         """tw --packs: every installed app's steps and how they stand. With an app: its notes too, then offer them."""

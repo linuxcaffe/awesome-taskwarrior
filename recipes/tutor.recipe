@@ -1,0 +1,85 @@
+# Learn Taskwarrior in a week: a few minutes a day, by doing
+# also: taskopen, tw-tui, vit
+# once: you learn it once, so its tasks keep their UUIDs
+app events             # for day 6: dates with a name
+
+report.tutor.description=Learn Taskwarrior in a week: your next lesson
+report.tutor.filter=project:learn.task +tutor status:pending -BLOCKED
+report.tutor.columns=id,description
+report.tutor.labels=ID,Lesson
+report.tutor.sort=entry+,description+
+
+# Day 1: in and out
+[add] Day 1: add something you really have to do   after: about   project: learn.task
+    Type: task add Call the plumber
+    Then see your list: task next
+    The number in front is its ID. Below, ID stands for the number of a task of yours. It can change when tasks are finished
+    Codes like {this} always stay the same: that's this lesson. Did it? task {this} done
+[done] Day 1: finish a task   after: add   project: learn.task
+    You just did, and this one is next: task {this} done. Or with its ID, which is shorter: task tutor shows it
+    It isn't gone: task completed
+    The next lesson was waiting for it: task tutor
+[undo] Day 1: change your mind   after: done   project: learn.task
+    Add a silly task, and take it back: task undo
+    It shows what it will do, and asks first. Every change can be undone, one after another
+    That's day 1. Tomorrow's lessons come tomorrow: task +tutor waiting shows them
+    Rather go on now? task +tutor +WAITING modify wait: brings them all out. It asks first: answer all. Still one at a time
+
+# Day 2: what belongs together
+[project] Day 2: put a task in a project   wait: today + 1d   after: undo   project: learn.task
+    Type: task ID modify project:home
+    A dot makes a part of it: project:home.garden. All of them: task projects
+[tag] Day 2: tag what you need to be somewhere for   wait: today + 1d   after: project   project: learn.task
+    Type: task ID modify +shop
+    See only those: task +shop list. And all but those: task -shop list
+[priority] Day 2: say what matters most   wait: today + 1d   after: tag   project: learn.task
+    Type: task ID modify priority:H
+    task next puts the most urgent first, and priority counts. See what else does: task ID info
+
+# Day 3: when
+[due] Day 3: give a task a date   wait: today + 2d   after: priority   project: learn.task
+    Type: task ID modify due:friday
+    Also: tomorrow, 15th, eom (the end of this month), 3days, 2027-05-10
+    Only for what really has a date. If everything is due, nothing is
+[wait] Day 3: hide a task until you need it   wait: today + 2d   after: due   project: learn.task
+    Type: task ID modify wait:tomorrow
+    It's out of your list, and back tomorrow by itself. Until then: task waiting
+    That's also how tomorrow's lessons stay away until tomorrow
+
+# Day 4: one thing after another
+[depends] Day 4: let one task wait for another   wait: today + 3d   after: wait   project: learn.task
+    Say you need paint before you can paint. Add both, then: task ID modify depends:ID, first the painting, then the paint
+    What can't be done yet: task blocked. What holds it up: task blocking
+[chain] Day 4: see what you've been doing all week   wait: today + 3d   after: depends   project: learn.task
+    Each of these lessons waits for the one before. Finish this one, and look at what it says: task {this} done
+    That's how a big job becomes a small next step
+
+# Day 5: notes that do something
+[note] Day 5: add a note to a task   wait: today + 4d   after: chain   project: learn.task
+    Type: task ID annotate Ask for Robin, mornings only
+    You're reading one now. Searching finds them too: task /Robin/ list
+[open] Day 5: open a note   wait: today + 4d   after: note   project: learn.task
+    Any address in a note can be opened: https://taskwarrior.org
+    With taskopen (tw -I taskopen): tw {this} open. All you can do with a note, editing it too: tw {this} open any
+    Files work as well: task ID annotate file: ~/plan.pdf
+
+# Day 6: dates that know each other
+[lean] Day 6: count from another date   wait: today + 5d   after: open   project: learn.task
+    A task with a due date can hide until two days before it: task ID modify wait:due-2d
+    Or count from another task's: task add Write a thank-you note due:ID.due+1wk
+[event] Day 6: give a day a name   wait: today + 5d   after: lean   project: learn.task
+    Type: events set "Spring cleaning" 04-10
+    Then: task add Buy soap event:spring_cleaning-1w
+    Set another date for it, and it offers to move the task along
+
+# Day 7: your own view, and looking back
+[context] Day 7: see only what fits where you are   wait: today + 6d   after: event   project: learn.task
+    Type: task context define shop +shop
+    On: task context shop. You see only what's for the shop, and what you add gets +shop too. Off: task context none
+[review] Day 7: look back at your week   wait: today + 6d   after: context   project: learn.task
+    What you did: task end.after:today-7d completed
+    Go through what's left: is it still true, does it have a project, what's the next step? Once a week is enough
+[more] Day 7: choose what's next   wait: today + 6d   after: review   project: learn.task
+    Setups for the next step: tw --recipe. Apps: tw -l
+    To be rid of these lessons, finished ones too: task +pack +tutor delete
+    Something missing or unclear? https://github.com/linuxcaffe/awesome-taskwarrior/issues

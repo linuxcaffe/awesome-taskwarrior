@@ -11,7 +11,20 @@ tw --recipe garden               # cook it
 A recipe is a small text file. It can bring apps, settings and ready-made tasks. `tw` shows you what it will do and asks
 before it does it. What you already have is left alone, and your own settings win over a recipe's.
 
-No `tw` yet? One line [installs it](../README.md#install). New here? Start with `sample`.
+No `tw` yet? One line [installs it](../README.md#install). New here? `tutor` teaches you Taskwarrior in a week, and `sample` is for looking around.
+
+## Try it
+
+`sample` brings a dozen invented tasks. Theirs are the same codes for everyone, so you can type this as it stands:
+
+```bash
+tw --recipe sample
+task 4b9bc1fe info                          # go camping, and what has to happen first
+task 5a62d359 done                          # the campsite is booked
+task blocked                                # what still waits
+task add Wash the tent due:4b9bc1fe.due+2d  # two days after you're back
+task +pack +sample delete                   # all gone again; your own tasks stay
+```
 
 ## The menu
 
@@ -19,6 +32,7 @@ No `tw` yet? One line [installs it](../README.md#install). New here? Start with 
 
 | Recipe | What you get |
 |---|---|
+| [`tutor`](tutor.recipe) | Learn Taskwarrior in a week, by doing: small lessons, one at a time. `task tutor` shows the next one |
 | [`sample`](sample.recipe) | A dozen invented tasks to play with. `task +sample delete` takes them away again |
 | [`garden`](garden.recipe) | Plant a garden this year. It asks for your last frost, and works out when to order, sow and plant. A late frost? The tasks can move along |
 
@@ -85,6 +99,8 @@ What can go in one:
 | `due: move - 4wk` | A date counted from the answer, or from `today`. Also `wait:` and `scheduled:` |
 | `after: boxes` | Waits until that task is done. `after: about` waits for the first one, which `tw` writes: how these tasks work |
 | `tags: shop`  `priority: H`  `project: home` | As you'd expect. Without a project it gets the recipe's name, and its tasks always have that as a tag |
+| `{boxes}` in a note | That task's UUID, and `{this}` its own. The first 8 characters, which work wherever an ID does: `Done? task {this} done` |
+| `# once` | Its tasks have the same UUIDs every year: for what you do once, or what a page refers to. Without it, each year has a set of its own |
 | `# also: gamify` | Worth a look: named, but not installed |
 | `# needs: 2.7: ...` | Tells people with an older Taskwarrior what won't work |
 

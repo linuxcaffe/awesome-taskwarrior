@@ -1,16 +1,17 @@
 # Sample: a dozen invented tasks, to look around in. One command takes them away again
+# once: the page about recipes uses these very tasks
 [bins] Put the bins out   due: today - 1d   project: home
     Overdue, so most themes give it a color
 [milk] Buy milk   due: today   tags: shop   project: home
 [dentist] Call the dentist for an appointment   due: today + 1d   priority: H   tags: phone   project: health
 [site] Book a campsite   due: today + 5d   priority: M   project: trip
     Somewhere with trees: https://example.org/campsites
-    A note can be opened. With taskopen, tw ID open goes to that address, and tw ID open any shows all you can do with it
+    A note can be opened. With taskopen, tw {this} open goes to that address, and tw {this} open any shows all you can do with it
 [tent] See if the tent still keeps the rain out   due: today + 9d   project: trip
 [food] Shop for the camping trip   due: today + 18d   after: site   tags: shop   project: trip
 [trip] Go camping   due: today + 20d   after: site, tent, food   project: trip
-    It waits until the others are done: task blocked
-    Dates can lean on another task's: task add Wash the tent due:ID.due+2d, with this task's ID
+    It waits until the others are done: task blocked. One of them: task {site} done
+    Dates can lean on another task's: task add Wash the tent due:{this}.due+2d
 [shelf] Put up a shelf in the hall   project: home.repairs
     No date: it's there when you feel like it
 [paint] Choose a color for the hall   project: home.repairs   tags: someday
