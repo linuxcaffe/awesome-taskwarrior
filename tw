@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.32.0
+Version: 2.32.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,10 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.32.1:
+- Fixed: tw -r APP --dry-run removed the app. Now it lists what would go, and changes nothing
+- Tests: tests/test_tw_retire.py
 
 Updates in v2.32.0:
 - Added: tw --recipe NAME installs what a short text file lists: apps, and settings of Taskwarrior's. It shows what it
@@ -428,7 +432,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.32.0"
+VERSION = "2.32.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -2651,7 +2655,7 @@ class AppManager:
                 print(f"[tw] [!] {other} still lists {len(left)} file(s) of its own; "
                       f"tw -r {other} removes them")
 
-    def remove(self, app_name):
+    def remove(self, app_name, dry_run=False):
         """Remove an application with its installer's remove; without an installer, delete the
         files the manifest lists. Either way, drop its manifest lines and repair includes.
         A file another app lists too is kept: put back if the installer removes it anyway."""
@@ -2660,6 +2664,12 @@ class AppManager:
             return False
 
         shared = [Path(f) for f in self.manifest.shared_files(app_name)]
+        if dry_run:
+            print(f"[tw] DRY RUN: would remove {app_name} v{self.manifest.get_version(app_name)}")
+            for f in self.manifest.get_files(app_name):
+                print(f"[tw]   {'Kept, another app lists it too' if Path(f) in shared else 'Would remove'}: {_portable(f)}")
+            return True
+
         keep = {f: f.read_bytes() for f in shared if f.is_file() and not f.is_symlink()}
         links = {f: os.readlink(f) for f in shared if f.is_symlink()}
         modes = {f: f.stat().st_mode for f in keep}
@@ -5801,8 +5811,10 @@ def main():
         # Tag filter applies to remove
         if tag_filter:
             print(f"[tw] Note: Tag filtering not implemented for --remove yet")
-        if not _shared_station_ok(app_manager, 'remove', args.remove):
+        if not _shared_station_ok(app_manager, 'remove', args.remove, args.dry_run):
             return 1
+        if args.dry_run:
+            return 0 if app_manager.remove(args.remove, dry_run=True) else 1
         note = _stray_copies_note(args.remove)
         if not app_manager.remove(args.remove):
             return 1

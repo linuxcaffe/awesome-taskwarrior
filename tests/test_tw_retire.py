@@ -11,6 +11,8 @@ Throwaway HOME, real bash installers, no network.
 import importlib.machinery
 import importlib.util
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -137,3 +139,19 @@ def test_list_shows_apps_the_registry_lacks(am, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert '[?] ghost (v0.1) not in the registry; tw -r ghost retires it' in out
     assert '[?] a ' not in out
+
+
+@pytest.mark.parametrize('order', [['--dry-run', '-r', 'old'], ['-r', 'old', '--dry-run']])
+def test_a_dry_run_removes_nothing(am, order):
+    """2.32.1: it used to go ahead."""
+    old_install(am)
+    am.manifest.add('new', '2', str(am.paths.hooks_dir / 'on-add_x.py'))
+    home = Path(os.environ['HOME'])
+    (home / '.taskrc').write_text(f'data.location={home}/.task\n')
+    files = lambda: {f: f.read_bytes() for f in home.rglob('*') if f.is_file() and '__pycache__' not in f.parts}
+    before = files()
+    run = subprocess.run([sys.executable, str(ROOT / 'tw'), *order], capture_output=True, text=True,
+                         env={'HOME': str(home), 'PATH': os.environ['PATH']})
+    assert run.returncode == 0, run.stderr
+    assert 'Would remove: ~/.task/docs/old_README.md' in run.stdout and 'Kept, another app lists it too' in run.stdout
+    assert files() == before
