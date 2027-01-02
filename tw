@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.32.1
+Version: 2.33.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,13 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.33.0:
+- Added: packs. An app that needs a step from you after installing (gittw init, say) can bring it as a task, with the
+  how-to in its annotations. tw -I, -u and --recipe show the steps and ask, once, at the end. A step is never added
+  twice, nor brought back when it's finished or deleted; no terminal, no tasks. tw --packs lists them, tw --packs APP
+  adds what's missing, and tw -r offers to delete an app's unfinished ones. tw --help packs
+- Tests: tests/test_tw_packs.py
 
 Updates in v2.32.1:
 - Fixed: tw -r APP --dry-run removed the app. Now it lists what would go, and changes nothing
@@ -419,9 +426,10 @@ import argparse
 import signal
 from typing import NamedTuple
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import shutil
+import socket
 import shlex
 import readline
 import uuid
@@ -432,7 +440,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.32.1"
+VERSION = "2.33.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -865,6 +873,7 @@ TW_FLAGS = [
     Flag('',   '--install-completion',  'arg',  'Install shell completion script', 'SHELL', 'shells'),
     Flag('',   '--includes',            'flag', 'Show the order rc files are read in, and put it right'),
     Flag('-l', '--list',                'flag', 'List installed/available applications', '[+/-tags]'),
+    Flag('',   '--packs',               'opt',  "Apps' follow-up tasks: list them, or add an app's", '[APP]', 'installed'),
     Flag('-p', '--pager',               'flag', 'Use pager for task output', '[cmd]', passthrough=True),
     Flag('',   '--recipe',              'opt',  'Install a list of apps and settings (none: list them)', '[NAME]'),
     Flag('-R', '--readme',              'opt',  'List docs and man pages, or open one', '[APP]'),
@@ -1588,6 +1597,7 @@ class RegistryManager:
         self._meta_cache = {}
         self._index = None          # {name: .meta text}, {} once it has failed
         self._recipes = {}          # {name: .recipe text}, from the index
+        self._packs = {}            # {app: .pack text}, from the index
     
     def _remote_index(self):
         if self._index is None:
@@ -1600,6 +1610,8 @@ class RegistryManager:
                     self._index = metas
                 if isinstance(index.get('recipes'), dict):
                     self._recipes = index['recipes']
+                if isinstance(index.get('packs'), dict):
+                    self._packs = index['packs']
             except (ValueError, KeyError, TypeError) as e:
                 debug(f"Registry index unreadable: {e}", 1)
             debug(f"Registry index: {len(self._index)} app(s)", 2)
@@ -1655,6 +1667,21 @@ class RegistryManager:
             return {p.stem: p.read_text() for p in sorted((self.paths.local_registry.parent / 'recipes').glob('*.recipe'))}
         self._remote_index()
         return self._recipes
+
+    def get_pack(self, app_name):
+        """An app's Pack (APP.pack, beside its .meta), or None; one that can't be read is said."""
+        if self.is_dev_mode:
+            path, meta = self.paths.local_registry / f"{app_name}.pack", self.get_meta(app_name)
+            path = (meta and self.paths.source and self.paths.source.own_file(meta, path.name)) or path
+            text = path.read_text(errors='replace') if path.is_file() else None
+        else:
+            self._remote_index()
+            text = self._packs.get(app_name)
+        try:
+            return Pack(text, app_name) if text else None
+        except ValueError as e:
+            print(f"[tw] [!] {e}; its pack is left out")
+            return None
 
     def get_installer(self, app_name, dest_dir=None):
         """Path to an app's installer: the local file in dev mode, else downloaded into dest_dir
@@ -1757,6 +1784,70 @@ def recipes_rc_text(old, sections):
     parts.update(sections)
     return RECIPES_RC_HEAD + ''.join(f"\n# recipe: {n}\n" + ''.join(f'{l}\n' for l in lines)
                                      for n, lines in parts.items() if lines)
+
+
+class PackTask(NamedTuple):
+    """One task of a pack. station is '' unless the step is for each station."""
+    app: str
+    step: str
+    station: str
+    description: str
+    notes: tuple
+    done_if: str
+
+    @property
+    def key(self):
+        return self.app, self.step, self.station
+
+    @property
+    def uuid(self):
+        return pack_uuid(*self.key)
+
+
+def pack_uuid(app, step, station):
+    """The same on every station and at every install, so a step is one task for good. Never change this."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'tw-pack:' + ':'.join((app, step, station))))
+
+
+class Pack:
+    """An app's follow-up steps, in APP.pack:
+
+        [name] What to do   done-if: config/app.rc
+            a note, which becomes an annotation
+        [name] each-station: What to do on {station}
+
+    done-if names a file (under ~/.task, or ~/...) that is there once the step is done. Only text: tw runs none of it."""
+
+    _STEP = re.compile(r'\[([a-z0-9][a-z0-9-]*)\]\s+(each-station:\s+)?(.*?)(?:\s+done-if:\s*(\S+))?$')
+    _UNSEEN = re.compile('[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]')   # terminal codes, hidden text
+
+    def __init__(self, text, app):
+        self.app, self.steps = app, []          # [(name, each station?, description, [notes], done-if)]
+        for n, raw in enumerate(text.splitlines(), 1):
+            line = self._UNSEEN.sub('', raw.replace('\t', ' ')).rstrip()
+            if not line.strip() or line.startswith('#'):
+                continue
+            if line[0] == ' ':
+                if not self.steps:
+                    raise ValueError(f"{app}.pack, line {n}: a note before the first step")
+                if '{station}' in line and not self.steps[-1][1]:
+                    raise ValueError(f"{app}.pack, line {n}: {{station}} is for an each-station step")
+                self.steps[-1][3].append(line.strip())
+                continue
+            m = self._STEP.fullmatch(line)
+            if not m or not m[3]:
+                raise ValueError(f"{app}.pack, line {n}: not `[name] What to do`, and a note is indented: {line}")
+            if any(m[1] == s[0] for s in self.steps):
+                raise ValueError(f"{app}.pack, line {n}: a second [{m[1]}]")
+            if '{station}' in m[3] and not m[2]:
+                raise ValueError(f"{app}.pack, line {n}: {{station}} is for an each-station step")
+            self.steps.append((m[1], bool(m[2]), m[3], [], m[4] or ''))
+
+    def tasks(self, stations):
+        """Its PackTasks, an each-station step once for each of these stations."""
+        return [PackTask(self.app, name, station, about.replace('{station}', station),
+                         tuple(note.replace('{station}', station) for note in notes), done_if)
+                for name, each, about, notes, done_if in self.steps for station in (stations if each else [''])]
 
 
 class MetaFile:
@@ -2237,6 +2328,7 @@ class AppManager:
             self._normalize_manifest()
         self.registry = RegistryManager(paths)
         self.rc = TaskRC()
+        self.installed_now = []     # apps this run put in, for offer_packs
 
     def _normalize_manifest(self):
         """Write the manifest back when it was read settled or not portable; say what settled."""
@@ -2443,6 +2535,9 @@ class AppManager:
                     for filename, file_type in files:
                         dest = meta.get_dest(filename, self.paths.task_dir)
                         print(f"[tw]   {filename} -> {dest or str(self._get_target_dir(file_type, filename)) + '/'}")
+                steps = self._pack_tasks(app_name)[0]
+                if steps:
+                    print(f"[tw] Would offer its pack, {len(steps)} task(s): tw --packs {app_name}")
                 return True
 
             before = self._rc_order()
@@ -2450,6 +2545,7 @@ class AppManager:
                 print(f"[tw] [+] Installed: {app_name}")
                 self._claim(app_name)
                 self._order_includes(before)
+                self.installed_now.append(app_name)
                 if not stage_dir or own_stage:      # tw -u prints these once, after the update
                     self._station_notes(app_name)
                 return True
@@ -2569,6 +2665,193 @@ class AppManager:
         else:
             print(f"[tw] [+] Settings: {_portable(str(rc))}")
         return True
+
+    # ── Packs ─────────────────────────────────────────────────────────────────
+    # ~/.task/config/.tw_packs remembers, for all stations, which steps were offered (`app|step|station|offered|date`),
+    # as a step said no to, or purged, leaves no trace in the tasks; `here` is a step the installer did itself. gittw
+    # merges it as a union, so only ever add lines.
+
+    def _packs_seen(self):
+        """{(app, step, station): 'offered' or 'here'}"""
+        try:
+            lines = (self.paths.config_dir / '.tw_packs').read_text(errors='replace').splitlines()
+        except OSError:
+            return {}
+        return {tuple(p[:3]): p[3] for p in (l.split('|') for l in lines) if len(p) == 5}
+
+    def _packs_note(self, tasks, what):
+        seen = self._packs_seen()
+        lines = [f"{'|'.join(t.key)}|{what}|{datetime.now():%Y-%m-%d}\n" for t in tasks if seen.get(t.key) != what]
+        if lines:
+            with open(self.paths.config_dir / '.tw_packs', 'a') as f:
+                f.writelines(lines)
+
+    def station(self):
+        """This station's name, as gittw has it"""
+        return self._rc_value('gittw.device') or socket.gethostname().split('.')[0] or 'unknown'
+
+    def _pack_tasks(self, app):
+        """(PackTasks, for this station and the others gittw knows; those already done, by done-if)"""
+        pack = self.registry.get_pack(app)
+        if not pack:
+            return [], set()
+        try:
+            known = {p.name for p in (self.paths.task_dir / '.stations').iterdir() if re.fullmatch(r'[\w.-]+', p.name)}
+        except OSError:
+            known = set()
+        here = self.station()
+        tasks = pack.tasks(sorted(known | {here}))
+        return tasks, {t.key for t in tasks if t.done_if and t.station in ('', here)
+                       and (self.paths.task_dir / Path(t.done_if).expanduser()).exists()}
+
+    @staticmethod
+    def _task_quietly(args, **kwargs):
+        """task with the tasks as they are: no hooks (one could give a step a priority or a date), no context"""
+        return run_task(['rc.hooks=off', 'rc.gc=off', 'rc.recurrence=no', 'rc.context=', 'rc.verbose=nothing', 'rc.confirmation=no',
+                         'rc.bulk=0', 'rc.json.array=on', *args], capture_output=True, encoding='utf-8', errors='replace', **kwargs)
+
+    @staticmethod
+    def _any_of(uuids):
+        return ['(', *' or '.join(f'uuid:{u}' for u in uuids).split(), ')']
+
+    def _tasks_by_uuid(self, uuids):
+        """{uuid: task} of those there are, in any status; None when task can't say"""
+        if not uuids:
+            return {}
+        if not shutil.which('task'):
+            return None
+        r = self._task_quietly([*self._any_of(uuids), 'export'], stdin=subprocess.DEVNULL)
+        try:
+            return {t['uuid']: t for t in json.loads(r.stdout, strict=False)} if r.returncode == 0 else None
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def offer_packs(self, apps, asked=False):
+        """The steps of these apps that were never offered: show them, ask once, add them. asked (tw --packs APP): those
+        said no to as well. One that exists, finished and deleted included, is never touched: importing it would
+        bring it back. True unless something went wrong."""
+        seen, here, found = self._packs_seen(), self.station(), []
+        for app in apps:
+            tasks, done = self._pack_tasks(app)
+            if not asked:                               # the installer just did this station's part
+                self._packs_note([t for t in tasks if t.station == here], 'here')
+            found += [t for t in tasks if t.key not in done and seen.get(t.key) != 'here'
+                      and (asked or t.key not in seen and t.station != here)]
+        if not found:
+            return True
+        have = self._tasks_by_uuid([t.uuid for t in found])
+        again = ' and '.join(f'tw --packs {a}' for a in dict.fromkeys(t.app for t in found))
+        if have is None:
+            print(f"\n[tw] [!] There are follow-up steps, but Taskwarrior didn't answer. Later: {again}")
+            return False
+        new = [t for t in found if t.uuid not in have]
+        if not new:
+            return True
+        print()
+        for app in dict.fromkeys(t.app for t in new):
+            mine = [t for t in new if t.app == app]
+            print(f"[tw] {app} comes with a pack of {len(mine)} task{'s' * (len(mine) > 1)}:")
+            for t in mine:
+                print(f"       {t.description}")
+        if not sys.stdin.isatty():
+            print(f"[tw] No terminal to ask, so none added. To add them: {again}")
+            return True
+        try:
+            answer = input(f"[tw] Add {'them' if len(new) > 1 else 'it'} to your tasks? [Y/n/choose]: ").strip().lower()
+            if answer in ('c', 'choose'):
+                add = []
+                for t in new:
+                    print(f"\n  {t.description}\n" + ''.join(f"      {note}\n" for note in t.notes), end='')
+                    if input("[tw] Add this one? [Y/n]: ").strip().lower() in ('', 'y', 'yes'):
+                        add.append(t)
+            else:
+                add = new if answer in ('', 'y', 'yes') else []
+        except (EOFError, KeyboardInterrupt):           # not an answer: offered again next time
+            print(f"\n[tw] None added. Later: {again}")
+            return True
+        if add and not self._add_pack_tasks(add):
+            print(f"[tw] [X] Taskwarrior didn't take them. To try again: {again}")
+            return False
+        self._packs_note(new, 'offered')
+        if not add:
+            print(f"[tw] None added. If you change your mind: {again}")
+            return True
+        where = f'project:tw.setup.{add[0].app}' if len({t.app for t in add}) == 1 else 'project:tw.setup'
+        context = self._rc_value('context')
+        print(f"[tw] [+] Added {len(add)} task{'s' * (len(add) > 1)}. To see {'them' if len(add) > 1 else 'it'}: task "
+              + ('rc.context= ' if context and context != 'none' else '') + where)
+        return True
+
+    def _add_pack_tasks(self, tasks):
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        stamp = lambda i: (now + timedelta(seconds=i)).strftime('%Y%m%dT%H%M%SZ')
+        data = []
+        for t in tasks:
+            task = {'uuid': t.uuid, 'status': 'pending', 'entry': stamp(0), 'description': t.description,
+                    'project': f'tw.setup.{t.app}', 'tags': ['pack']}
+            if t.notes:         # a second apart, which keeps them in order
+                task['annotations'] = [{'entry': stamp(i - len(t.notes)), 'description': note} for i, note in enumerate(t.notes)]
+            data.append(task)
+        r = self._task_quietly(['import', '-'], input=json.dumps(data, ensure_ascii=False))      # 2.6.2 breaks an escaped emoji
+        debug(f"task import: {r.returncode} {r.stdout} {r.stderr}", 2)
+        return r.returncode == 0 and len(self._tasks_by_uuid([t.uuid for t in tasks]) or ()) == len(tasks)
+
+    def show_packs(self, app_name='', dry_run=False):
+        """tw --packs: every installed app's steps and how they stand. With an app: its notes too, then offer them."""
+        if app_name and not self.registry.get_meta(app_name):
+            print(f"[tw] [X] Not in the registry: {app_name}")
+            return False
+        apps = [app_name] if app_name else sorted(self.manifest.apps())
+        seen, shown = self._packs_seen(), {a: self._pack_tasks(a) for a in apps}
+        have = self._tasks_by_uuid([t.uuid for tasks, _ in shown.values() for t in tasks])
+        for app, (tasks, done) in shown.items():
+            if not tasks:
+                continue
+            print(f"[tw] {app}")
+            for t in tasks:
+                task = (have or {}).get(t.uuid)
+                state = (f"task {task['id']}" if task.get('id') and task['status'] in ('pending', 'waiting') else task['status']) if task else \
+                    'done already' if t.key in done or seen.get(t.key) == 'here' else 'not added'
+                print(f"       {t.description}  ({state})")
+                if app_name:
+                    print(''.join(f"           {note}\n" for note in t.notes), end='')
+        if not any(tasks for tasks, _ in shown.values()):
+            print(f"[tw] {app_name} has no pack" if app_name else "[tw] None of your apps has a pack")
+            return True
+        if have is None:
+            print("[tw] [!] Taskwarrior didn't answer, so which ones you have isn't known")
+            return False
+        if not app_name:
+            print("[tw] The notes, and to add what's missing: tw --packs APP")
+            return True
+        if dry_run:
+            return True
+        if not self.manifest.is_installed(app_name):
+            print(f"[tw] Not installed: tw -I {app_name} offers them")
+            return True
+        return self.offer_packs([app_name], asked=True)
+
+    def offer_pack_removal(self, app_name):
+        """After tw -r: the app's unfinished steps have no use left. Known by their UUIDs; finished ones are history."""
+        keys = [k for k in self._packs_seen() if k[0] == app_name]
+        open_ = [t for t in (self._tasks_by_uuid([pack_uuid(*k) for k in keys]) or {}).values()
+                 if t['status'] in ('pending', 'waiting')]
+        if not open_:
+            return
+        print(f"[tw] Still open from {app_name}'s pack:")
+        for t in open_:
+            print(f"       {t['description']}")
+        if not sys.stdin.isatty():
+            return
+        try:
+            answer = input(f"[tw] Delete {'them' if len(open_) > 1 else 'it'} too? [y/N]: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ''
+        if answer in ('y', 'yes'):
+            r = self._task_quietly([*self._any_of([t['uuid'] for t in open_]), 'delete'], stdin=subprocess.DEVNULL)
+            left = self._tasks_by_uuid([t['uuid'] for t in open_]) or {}
+            ok = r.returncode == 0 and left and all(t['status'] == 'deleted' for t in left.values())
+            print(f"[tw] [+] Deleted {len(open_)}" if ok else "[tw] [X] Taskwarrior didn't delete them all")
 
     def _rc_value(self, key, default=''):
         return self.rc.get(key, default).split('#', 1)[0].strip()
@@ -3864,6 +4147,32 @@ How it Works:
   - An app that keeps its settings in a file only it reads (dashboard.rc, say)
     doesn't see a recipe's
   - To undo: tw -r <app>, and delete the recipe's part of recipes.rc
+""",
+    'packs': """
+Packs (tw --packs)
+==================
+
+Some apps do nothing until you've done something: gittw needs a repository,
+events your country. Such an app has a pack: its steps, as tasks for your own
+list, with the how-to in their annotations.
+
+Usage:
+  tw --packs                List the steps of the apps you have, and how they stand
+  tw --packs <app>          An app's steps with their notes; add what's missing
+  tw --packs <app> --dry-run   Only show them
+
+How it Works:
+  - tw -I, tw -u and tw --recipe show new steps at the end, and ask once. Enter is
+    yes; `choose` goes one by one, with the notes. Without a terminal none is added
+  - They're in project tw.setup.<app>, tagged +pack, without a date or priority
+  - A step is never added twice. One you finished or deleted isn't brought back,
+    and one you said no to isn't offered again, except by tw --packs <app>
+  - Some steps are for each station: installing here adds them for your others
+    (those in ~/.task/.stations, from gittw). On a new station: tw --packs <app>
+  - Your hooks don't run on them as they're added
+  - tw -r <app> offers to delete its unfinished ones
+
+To be rid of them all:  task +pack project:tw.setup delete
 """,
     'remove': """
 Package Removal (tw --remove)
@@ -5737,7 +6046,7 @@ def main():
     from_folder = getattr(args, 'from')
     if from_folder is not None:
         if not (args.install or args.remove or args.update is not None or args.list or args.tags
-                or args.info is not None or args.verify or args.recipe is not None):
+                or args.info is not None or args.verify or args.recipe is not None or args.packs is not None):
             print("[tw] Error: --from goes with -I, -u or another app command: tw --from ~/dev -I APP")
             return 1
         global _source
@@ -5789,7 +6098,13 @@ def main():
             print(f"[tw] Note: Tag filtering not implemented for --install yet")
         if not _shared_station_ok(app_manager, 'install', args.install, args.dry_run):
             return 1
-        return 0 if app_manager.install(args.install, dry_run=args.dry_run) else 1
+        ok = app_manager.install(args.install, dry_run=args.dry_run)
+        app_manager.offer_packs(app_manager.installed_now)
+        return 0 if ok else 1
+
+    if args.packs is not None:
+        show_dev_mode_if_needed()
+        return 0 if app_manager.show_packs(args.packs or (app_names[0] if app_names else ''), args.dry_run) else 1
     
     if args.recipe is not None or args.yes:
         if args.recipe is None or remaining:
@@ -5804,7 +6119,9 @@ def main():
                 os.dup2(null.fileno(), 0)
         if not _shared_station_ok(app_manager, 'install', args.recipe, args.dry_run):
             return 1
-        return 0 if app_manager.install_recipe(args.recipe, args.dry_run, args.yes) else 1
+        ok = app_manager.install_recipe(args.recipe, args.dry_run, args.yes)
+        app_manager.offer_packs(app_manager.installed_now)
+        return 0 if ok else 1
 
     if args.remove:
         show_dev_mode_if_needed()
@@ -5820,6 +6137,7 @@ def main():
             return 1
         if note:
             print(note)
+        app_manager.offer_pack_removal(args.remove)
         return 0
     
     if args.update is not None:
@@ -5828,7 +6146,9 @@ def main():
         if not _shared_station_ok(app_manager, 'update', app or 'every app', args.dry_run):
             return 1
         if not app:
-            return 0 if app_manager.update_all(tag_filter, args.dry_run) else 1
+            ok = app_manager.update_all(tag_filter, args.dry_run)
+            app_manager.offer_packs(app_manager.installed_now)
+            return 0 if ok else 1
         if tag_filter:
             print("[tw] Note: tags only filter tw -u without a name")
         if args.dry_run and app in SELF_NAMES:
@@ -5838,7 +6158,9 @@ def main():
             print(f"[tw] DRY RUN: {app}: installed {'v' + have if have else 'no'}, "
                   f"registry {'v' + meta.get('version', '?') if meta else 'no'}")
             return 0 if have and meta else 1
-        return 0 if app_manager.update(app) else 1
+        ok = app_manager.update(app)
+        app_manager.offer_packs(app_manager.installed_now)
+        return 0 if ok else 1
     
     if args.list:
         show_dev_mode_if_needed()

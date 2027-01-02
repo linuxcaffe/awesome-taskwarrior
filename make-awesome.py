@@ -19,7 +19,7 @@ Single command: make-awesome.py "commit message"  — runs full pipeline
                 (a failing test stops it before anything is published; --skip-tests goes on without them)
 Flag combo:     make-awesome.py --meta --push "msg"  — runs selected stages in order
 
-Version: 4.28.0
+Version: 4.29.0
 """
 
 import ast
@@ -34,7 +34,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Dict, Optional
 
-VERSION = "4.28.0"
+VERSION = "4.29.0"
 
 # Mode detection
 # Fleet mode  — running from the awesome-taskwarrior dir (where awesome.rc lives)
@@ -3223,9 +3223,47 @@ def registry_index_text(registry_path: Path) -> str:
     request for tw -l / -i / --tags (its own parser reads the text, so there is one format)."""
     metas = {p.stem: p.read_text() for p in sorted((registry_path / 'registry.d').glob('*.meta'))}
     recipes = {p.stem: p.read_text() for p in sorted((registry_path / 'recipes').glob('*.recipe'))}   # tw --recipe
+    packs = {p.stem: p.read_text() for p in sorted((registry_path / 'registry.d').glob('*.pack'))}         # tw --packs
     import json
-    return json.dumps({'format': 1, 'metas': metas, **({'recipes': recipes} if recipes else {})},
+    return json.dumps({'format': 1, 'metas': metas, **({'recipes': recipes} if recipes else {}), **({'packs': packs} if packs else {})},
                       indent=1, sort_keys=True) + '\n'
+
+
+def pack_trouble(app_path: Path, name: str) -> str:
+    """What tw would say about the app's NAME.pack (its follow-up steps, CONVENTIONS 15); '' when it's fine or there is none."""
+    pack = app_path / f'{name}.pack'
+    others = [p.name for p in app_path.glob('*.pack') if p != pack]
+    if others:
+        return f"{', '.join(others)}: a pack is named after its app, {name}.pack"
+    if not pack.is_file():
+        return ''
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader('tw_for_packs', str(SCRIPT_DIR / 'tw'))
+    tw = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    dont, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        loader.exec_module(tw)
+        return '' if tw.Pack(pack.read_text(), name).steps else f'{pack.name}: no steps in it'
+    except (ValueError, UnicodeDecodeError) as e:
+        return str(e)
+    finally:
+        sys.dont_write_bytecode = dont
+
+
+def copy_pack(app_path: Path, name: str, registry_path: Path) -> list:
+    """The app's pack to registry.d/, or its removal there. Returns the changed file, as git add takes it."""
+    import shutil
+    src, dest = app_path / f'{name}.pack', registry_path / 'registry.d' / f'{name}.pack'
+    if src.is_file():
+        if dest.is_file() and dest.read_bytes() == src.read_bytes():
+            return []
+        shutil.copy(src, dest)
+    elif dest.is_file():
+        dest.unlink()
+    else:
+        return []
+    return [f'registry.d/{dest.name}']
 
 
 def write_registry_index(registry_path: Path) -> bool:
@@ -3344,6 +3382,9 @@ def push_registry(project_name: str) -> bool:
         shutil.copy(meta_file, registry_path / 'registry.d' / meta_file.name)
         success(f"Copied {install_file.name} -> installers/")
         success(f"Copied {meta_file.name} -> registry.d/")
+        pack = copy_pack(original_dir, project_name, registry_path)
+        if pack:
+            success(f"Updated {pack[0]}")
         if write_registry_index(registry_path):
             success("Updated registry.d/index.json")
         if write_readme_extensions(registry_path):
@@ -3355,13 +3396,13 @@ def push_registry(project_name: str) -> bool:
         # Stage only our files
         subprocess.run(['git', 'add',
                        f'installers/{install_file.name}',
-                       f'registry.d/{meta_file.name}', 'registry.d/index.json', 'README.md'], check=True)
+                       f'registry.d/{meta_file.name}', *pack, 'registry.d/index.json', 'README.md'], check=True)
 
         # Commit --only so other dirty files in the registry are untouched
         result = subprocess.run(['git', 'commit', '--only', '-m',
                                f"Updated {project_name}",
                                f'installers/{install_file.name}',
-                               f'registry.d/{meta_file.name}', 'registry.d/index.json', 'README.md'],
+                               f'registry.d/{meta_file.name}', *pack, 'registry.d/index.json', 'README.md'],
                               capture_output=True, text=True)
 
         if result.returncode != 0:
@@ -3419,6 +3460,11 @@ def cmd_push(args, commit_msg: str = None) -> int:
     msg(f"Message: {commit_msg}")
     msg("=" * 70)
     print()
+
+    trouble = pack_trouble(Path('.'), project_name)
+    if trouble:
+        error(f"{trouble}. Nothing pushed")
+        return 1
 
     if getattr(args, 'dry_run', False):
         return _push_dry_run(project_name)
@@ -3493,7 +3539,8 @@ def _push_dry_run(project_name: str) -> int:
     msg("--- Registry ---")
     registry_path = Path.home() / 'dev' / 'awesome-taskwarrior'
     for local, dest in ((Path(f"{project_name}.install"), registry_path / 'installers'),
-                        (Path(f"{project_name}.meta"), registry_path / 'registry.d')):
+                        (Path(f"{project_name}.meta"), registry_path / 'registry.d'),
+                        (Path(f"{project_name}.pack"), registry_path / 'registry.d')):
         target = dest / local.name
         if not local.exists():
             continue
@@ -4475,11 +4522,14 @@ def _ipush_prompt(name: str, path: Path) -> bool:
 def _registry_stale(path: Path) -> list:
     """The app's .meta/.install whose registry copy (registry.d/, installers/) is missing or differs."""
     stale = []
-    for pattern, sub in (('*.meta', 'registry.d'), ('*.install', 'installers')):
+    for pattern, sub in (('*.meta', 'registry.d'), ('*.install', 'installers'), ('*.pack', 'registry.d')):
         src = next(path.glob(pattern), None)
         dst = SCRIPT_DIR / sub / src.name if src else None
         if src and (SCRIPT_DIR / sub).is_dir() and (not dst.is_file() or dst.read_bytes() != src.read_bytes()):
             stale.append(f"{sub}/{src.name}")
+    gone = next((SCRIPT_DIR / 'registry.d' / f'{m.stem}.pack' for m in path.glob('*.meta')), None)
+    if gone and gone.is_file() and not (path / gone.name).is_file():
+        stale.append(f"registry.d/{gone.name}")
     return stale
 
 
@@ -4554,6 +4604,13 @@ def cmd_fleet_push(apps: list, message: str, dry_run: bool = False,
                 continue
             msg(f"  SKIP  [{name}]  clean")
             results.append((name, 'SKIP', 'clean'))
+            continue
+
+        meta = next(path.glob('*.meta'), None)
+        trouble = pack_trouble(path, meta.stem) if meta else ''
+        if trouble:
+            error(f"  FAIL  [{name}]  {trouble}")
+            results.append((name, 'FAIL', trouble))
             continue
 
         # Show what will be committed
@@ -4665,6 +4722,7 @@ def _sync_fleet_registry(apps: list, pushed_names: list, message: str):
         if meta_src:
             shutil.copy2(meta_src, registry_d / meta_src.name)
             synced.append(f"registry.d/{meta_src.name}")
+            synced += copy_pack(path, meta_src.stem, registry_path)
 
         install_src = next(path.glob('*.install'), None)
         if install_src and installers_d.exists():

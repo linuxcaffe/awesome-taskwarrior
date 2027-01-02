@@ -395,3 +395,28 @@ Taskwarrior 2.7 shows `task 42 info` in the pager that `pager.info` names (`less
 
 To skip the pager once: `rc.pager.info=`, or `tw -p 42`. Examples: `task_show_info` in vit's `cmds.pl`,
 `_waiting_pager` in tw-web's `app.py`.
+
+## 15. Packs: an app's follow-up steps
+
+An app that does nothing, or not its job, until a person has done something says so in `APP.pack`, beside its `.meta`. `tw`
+(2.33.0) offers the steps as tasks after `-I`, `-u` and `--recipe`, and `tw --packs` lists them.
+
+```
+# gittw: after installing
+[connect] Connect your tasks to a private git repository   done-if: .git
+    gittw init git@github.com:you/tasks.git
+[link] each-station: Link tw-vim into vim on {station}
+    tw-vim --link
+```
+
+- **Only steps it can't do without**, one to three. What the installer can do, it does. What's nice to know goes in the README.
+  A missing program (`fzf`, `nb`) is for the installer to say. Most apps need no pack.
+- **`[name]` is for good:** the task's UUID is made of it, so a new name is a new task for everyone who has the old one.
+  The words after it can change; tasks already added keep the old ones.
+- **Indented lines** become annotations, in order. All of it is text: nothing in a pack is ever run.
+- **`done-if: FILE`** (under `~/.task`, or `~/...`; no spaces) is there once the step is done. Without it, people who have used the
+  app for a year are offered its first step.
+- **`each-station:`** is for what doesn't travel with `~/.task`. The installer does it where it runs; the task is for the others.
+- **No dates, no priority:** it's someone's own list. Tasks get `project:tw.setup.APP +pack`, and hooks are off while they're added.
+- make-awesome (4.29.0) refuses a pack it can't read, and copies it to `registry.d/` and the index. Don't list it in `files=`.
+- `~/.task/config/.tw_packs` remembers what was offered, for all stations; gittw (0.16.1) merges it as a union. Lines are only added.
