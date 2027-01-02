@@ -1,5 +1,6 @@
 # Plant a garden this year: what to do when, counted from your last frost
 # also: taskopen, annn
+# next: organize, reflect
 app events             # keeps the date of your last frost: a late one, and the tasks can move along
 
 ask frost: When is your last frost?   event: Last frost

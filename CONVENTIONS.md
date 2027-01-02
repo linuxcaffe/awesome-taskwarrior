@@ -444,3 +444,5 @@ They end up in someone's own list, so each name has one job:
 
 - **The first task is `tw`'s** (2.38.0), called `about`: where they come from, how to see only these, how to be rid of them. Don't write
   your own. `after: about` on the first step lets the rest wait until it's read: for a tutorial, not for a garden.
+- **The last one too** (2.40.0), called `end`, for a recipe with `# next: RECIPE, ...`: it waits for all the others. Only for what people
+  finish. Everything it waits for counts as blocking, so task ranks those a bit higher.

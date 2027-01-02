@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import pty
+import re
 import select
 import shutil
 import subprocess
@@ -274,3 +275,44 @@ def test_an_agenda_date_for_those_who_have_one(box):
     t = box.tasks()
     assert local_day(t['Alpha']['edate']) == TODAY + timedelta(days=3) and local_day(t['Beta']['edate']) == TODAY + timedelta(days=4)
     assert 'edate' not in t['Gamma']
+
+
+NEXT = '# Week\n# next: move, e\n[a] Alpha\n[b] Beta  after: a\n[c] Gamma  project: learn.task\n'
+
+
+def test_the_last_task_waits_for_all_the_others(box):
+    """Also when one in between is deleted, or left out. The first one, about how they work, doesn't hold it up"""
+    box.recipe('e', '# Something else\n[x] X\n')
+    box.recipe('my-week', NEXT)
+    assert box.run('--recipe', 'my-week', answers=['']) == 0, box.out
+    t = box.tasks()
+    end = t["You've"]
+    assert sorted(end['depends']) == sorted(t[n]['uuid'] for n in ('Alpha', 'Beta', 'Gamma'))
+    assert end['description'] == "You've done all the my-week tasks: what's next?" and end['project'] == 'learn.task'
+    text = '\n'.join(a['description'] for a in end['annotations'])
+    assert 'tw --recipe e (Something else)' in text and 'tw --recipe move' in text and '/issues' in text and '+pack +my_week delete' in text
+    free = lambda: "You've" in box.task('+my_week', '-BLOCKED', 'rc.report.list.filter=status:pending', 'list').stdout
+    box.task('/Beta/', 'delete'), box.task('/Gamma/', 'done')
+    assert not free()                                           # Alpha is still there
+    box.task('/Alpha/', 'done')
+    assert free()
+    assert f"task {end['uuid'][:8]} done" in text and box.task(end['uuid'][:8], 'done').returncode == 0
+
+
+def test_only_with_a_line_for_it_and_only_the_outer_ones(box):
+    box.recipe('e', '# E\n[x] X\n')
+    box.recipe('n', NEXT)
+    box.recipe('both', '# Both\nuse ./n.recipe\n[y] Y\n')
+    steps = lambda name: [t.step for t in tw.Recipe(str(box.tmp / f'repo/recipes/{name}.recipe'), None).tasks]
+    assert steps('e') == ['about', 'x'] and steps('n')[-1] == 'end' and 'end' not in steps('both')
+    box.recipe('bad', '# Bad\n[end] The end\n')
+    assert box.run('--recipe', 'bad', '--dry-run') == 1 and 'tw writes itself' in box.out
+    own = tw.Recipe(str(box.tmp / 'repo/recipes/n.recipe'), None).tasks[-1]
+    assert not any('/issues' in n for n in own.notes)           # a recipe of somebody's own: not ours to hear about
+
+
+def test_our_recipes_suggest_recipes_that_are_there():
+    folder = Path(tw.__file__).resolve().parent / 'recipes'
+    for f in folder.glob('*.recipe'):
+        for line in re.findall(r'^# next:(.*)', f.read_text(), re.M):
+            assert line.split() and all((folder / f'{n}.recipe').is_file() for n in re.split(r'[\s,]+', line.strip())), f.name

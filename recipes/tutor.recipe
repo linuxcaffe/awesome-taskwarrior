@@ -1,5 +1,6 @@
 # Learn Taskwarrior in a week: a few minutes a day, by doing
 # also: taskopen, tw-tui, vit
+# next: capture, organize, views
 # once: you learn it once, so its tasks keep their UUIDs
 app events             # for day 6: dates with a name
 
@@ -79,7 +80,3 @@ report.tutor.sort=entry+,description+
 [review] Day 7: look back at your week   wait: today + 6d   after: context   project: learn.task
     What you did: task end.after:today-7d completed
     Go through what's left: is it still true, does it have a project, what's the next step? Once a week is enough
-[more] Day 7: choose what's next   wait: today + 6d   after: review   project: learn.task
-    Setups for the next step: tw --recipe. Apps: tw -l
-    To be rid of these lessons, finished ones too: task +pack +tutor delete
-    Something missing or unclear? https://github.com/linuxcaffe/awesome-taskwarrior/issues

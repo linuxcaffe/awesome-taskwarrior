@@ -101,12 +101,15 @@ What can go in one:
 | `tags: shop`  `priority: H`  `project: home` | As you'd expect. Without a project it gets the recipe's name, and its tasks always have that as a tag |
 | `{boxes}` in a note | That task's UUID, and `{this}` its own. The first 8 characters, which work wherever an ID does: `Done? task {this} done` |
 | `# once` | Its tasks have the same UUIDs every year: for what you do once, or what a page refers to. Without it, each year has a set of its own |
+| `# next: organize, views` | A last task, which waits until all the others are done and suggests these recipes |
 | `# also: gamify` | Worth a look: named, but not installed |
 | `# needs: 2.7: ...` | Tells people with an older Taskwarrior what won't work |
 
 Good to know:
 
 - **The first task explains the others.** `tw` adds it to every recipe: how to see only these tasks, and how to be rid of them.
+- **A last task, if you like,** with `# next:`. It comes up when the rest is done: what you might like now, and how to clean up.
+  Good for what you finish (a move, a garden, a course), not for what you throw away (`sample`).
 - **Names:** call the recipe what it is (`garden`), and its project what it's about, where you'd file it yourself. Something to
   learn goes under `learn.`: `project: learn.task`.
 - **Only text.** `tw` never runs anything written in a recipe's tasks or notes. Apps come from

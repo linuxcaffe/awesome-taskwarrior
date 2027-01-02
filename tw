@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.39.1
+Version: 2.40.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,10 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.40.0:
+- `# next: organize, views` in a recipe with tasks: tw adds a last task too, which waits until all the others are done. It
+  suggests those recipes, says where to tell us what's missing, and how to clean up. Without the line there's none
 
 Updates in v2.39.1:
 - Fixed: a recipe's tasks weren't on the agenda of agenda-edate (tw adds them without hooks): they get their edate
@@ -486,7 +490,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.39.1"
+VERSION = "2.40.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1833,10 +1837,11 @@ class Recipe:
         self.ask = None             # (name, question): the date theirs count from
         self.ask_event = ''         # the event of tw-events that date is, 'Last frost'
         self.once = set()           # names of the recipes whose tasks keep their UUIDs: `# once`
+        self.next = None            # recipes its last task suggests, [] for none of them; None: no last task
         self.needs = []             # '2.7: what': the Taskwarrior some of it needs
         self._read(name, None, ())
         if self.tasks:
-            self.tasks = [t._replace(once=t.recipe in self.once) for t in (self._about_task(), *self.tasks)]
+            self.tasks = [t._replace(once=t.recipe in self.once) for t in (self._about_task(), *self.tasks, *self._end_task())]
             for t in self.tasks:
                 try:
                     t.notes_for(self.tasks, '')
@@ -1860,6 +1865,21 @@ class Recipe:
             "More like this: tw --recipe. What your apps would like you to do: tw --packs",
             'Done reading? task {this} done'], {}, [], [], '', own)
 
+    def _end_task(self):
+        """[the last task], for a recipe with `# next:`: it comes up when all the others are done"""
+        if self.next is None:
+            return []
+        stem = Path(self.label).name.removesuffix('.recipe')
+        ours = not self._is_file(self.label)        # the registry's: it's at hand, and we'd like to hear about it
+        known = self.registry.list_recipes() if ours and self.registry else {}
+        about = lambda name: f" ({self.about(known[name])[0]})" if name in known else ''
+        return [RecipeTask(stem, 'end', f"You've done all the {stem} tasks: what's next?", [
+            *(f'You might like: tw --recipe {name}{about(name)}' for name in self.next),
+            'All recipes: tw --recipe. All apps: tw -l',
+            *(['Something missing or unclear? https://github.com/linuxcaffe/awesome-taskwarrior/issues'] if ours else []),
+            f"To clean up, finished ones too: task +pack +{stem.replace('-', '_')} delete. This one goes with them",
+            'Or keep them, to look back at: task {this} done'], {}, ['*'], [], '', self.tasks[-1].project if self.tasks[-1].recipe == stem else stem)]
+
     _FIELD = re.compile(r'\s+(due|wait|scheduled|after|tags|priority|project|done-if|depends|recur|until):\s+')
     _WHEN = re.compile(r'([a-z]\w*)(?:\s*([+-])\s*(\d{1,4})\s*(d|days?|w|wks?|weeks?))?')
 
@@ -1880,8 +1900,9 @@ class Recipe:
             raise ValueError(f"[{m[1]}] has a field twice")
         if m[1] in mine:
             raise ValueError(f"a second [{m[1]}]")
-        if m[1] in ('about', 'this'):
-            raise ValueError("[about] is the first task, which tw writes itself" if m[1] == 'about' else "{this} is a task's own UUID, so no [this]")
+        if m[1] in ('about', 'end', 'this'):
+            raise ValueError("{this} is a task's own UUID, so no [this]" if m[1] == 'this' else
+                             f"[{m[1]}] is the {'first' if m[1] == 'about' else 'last'} task, which tw writes itself" + (' (for `# next:`)' if m[1] == 'end' else ''))
         words = lambda key: [w for w in re.split(r'[\s,]+', fields.pop(key, '')) if w]
         after, tags, dates = words('after'), words('tags'), {}
         for a in after:
@@ -1952,6 +1973,9 @@ class Recipe:
                 self.also += [a for a in re.split(r'[\s,]+', also[1]) if a and a not in self.also]
             if re.fullmatch(r'#\s*once(:.*)?', line):
                 self.once.add(Path(label).name.removesuffix('.recipe'))
+            following = re.fullmatch(r'#\s*next:(.*)', line)
+            if following and not chain:
+                self.next = [n for n in re.split(r'[\s,]+', following[1]) if n]
             needs = re.match(r'#\s*needs:\s*(.+)', line)
             if needs:
                 self.needs.append(needs[1])
@@ -3347,6 +3371,9 @@ exec bash --rcfile "$HOME/.bashrc" -i
 
         def waits_for(t):
             """The steps before it, and instead of one that was left out, those before that"""
+            if t.after == ['*']:                # the last one, for all: one you delete then doesn't let go of those before it
+                yield from (o.uuid(batch) for o in tasks if o not in (tasks[0], t) and o.uuid(batch) in there)
+                return
             for before in (tasks[0] if a == 'about' else steps[t.recipe, a] for a in t.after):
                 if before.uuid(batch) in there:
                     yield before.uuid(batch)
