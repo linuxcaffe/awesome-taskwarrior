@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.39.0
+Version: 2.39.1
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,9 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.39.1:
+- Fixed: a recipe's tasks weren't on the agenda of agenda-edate (tw adds them without hooks): they get their edate
 
 Updates in v2.39.0:
 - Commands in a recipe's or a pack's notes can be typed as they stand: `task {this} done`, `depends:{paint}`. tw fills in the
@@ -483,7 +486,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.39.0"
+VERSION = "2.39.1"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -3386,6 +3389,11 @@ exec bash --rcfile "$HOME/.bashrc" -i
         return self._import_tasks(data)
 
     def _import_tasks(self, data):
+        if self._rc_value('uda.edate.type') == 'date':      # agenda-edate's date, by its rule; its hook doesn't see these
+            for t in data:
+                own = [t[f] for f in ('scheduled', 'due') if f in t] or [t[f] for f in ('wait', 'until') if f in t]
+                if own:
+                    t['edate'] = min(own)
         r = self._task_quietly(['import', '-'], input=json.dumps(data, ensure_ascii=False))      # 2.6.2 breaks an escaped emoji
         debug(f"task import: {r.returncode} {r.stdout} {r.stderr}", 2)
         there = (self._tasks_by_uuid([t['uuid'] for t in data]) or {}).values()

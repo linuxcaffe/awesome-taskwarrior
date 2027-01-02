@@ -261,3 +261,16 @@ def test_the_one_who_leaves_it_out_can_still_start(box):
     assert set(box.tasks()) == {'First', 'Second'} and 'depends' not in box.tasks()['First']
     box.recipe('v', '# V\nuse w\n')                       # taken in by another recipe: its first task serves all
     assert box.run('--recipe', 'v', answers=['']) == 0 and box.tasks()['How']['description'] == 'How the v tasks work', box.out
+
+
+def test_an_agenda_date_for_those_who_have_one(box):
+    """edate is agenda-edate's: the earlier of scheduled and due, else wait"""
+    box.recipe('e', '# E\n[a] Alpha  due: today + 9d  scheduled: today + 3d\n[b] Beta  wait: today + 4d\n[c] Gamma\n')
+    assert box.run('--recipe', 'e', answers=['']) == 0 and not any('edate' in t for t in box.tasks().values())
+    box.task('status.any:', 'delete')
+    (box.home / '.taskrc').open('a').write('uda.edate.type=date\n')
+    box.recipe('f', (box.tmp / 'repo/recipes/e.recipe').read_text())
+    assert box.run('--recipe', 'f', answers=['']) == 0, box.out
+    t = box.tasks()
+    assert local_day(t['Alpha']['edate']) == TODAY + timedelta(days=3) and local_day(t['Beta']['edate']) == TODAY + timedelta(days=4)
+    assert 'edate' not in t['Gamma']
