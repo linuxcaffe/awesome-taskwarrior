@@ -1,0 +1,5 @@
+# events: after installing (tw --packs events)
+[init] Choose the holidays for your calendar   done-if: config/events.rc
+    For example: events init --locale en-CA --regions ON --moon yes --seasons yes
+    Your locale is in the list at https://holidata.net
+    To see them: events show

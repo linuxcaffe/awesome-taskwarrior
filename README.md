@@ -31,7 +31,8 @@ board. A hook you install works for the command line, the browser and vit alike.
 `~/.task`, a new device is one copy away from being yours.
 
 **Which Taskwarrior?** Taskwarrior 2, from 2.6.2 on. Taskwarrior 3 keeps its tasks in a database instead of text files,
-and isn't supported here. `task --version` tells you which one you have.
+and isn't supported here. `task --version` tells you which one you have. If it's 3, `tw` offers to try this beside it, in a
+folder of its own.
 
 **Contents:** [Install](#install) · [Your first ten minutes](#your-first-ten-minutes) ·
 [Everyday use](#everyday-use) · [Everything you can install](#everything-you-can-install) · [Help](#help)
@@ -81,6 +82,8 @@ tw -I tw-web         # your tasks in the browser: list, Kanban, agenda, calendar
 tw -I subtask        # a checklist in a task becomes real tasks when you start it
 tw --recipe sample   # a dozen invented tasks to play with, and one command that takes them away
 ```
+
+Or a whole setup at once: **[the Kitchen](recipes/README.md)** has recipes for capturing, reviewing, your phone, or a garden.
 
 | | |
 |---|---|
