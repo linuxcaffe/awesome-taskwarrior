@@ -1,7 +1,4 @@
 # Sample: a dozen invented tasks, to look around in. One command takes them away again
-[bye] When you've seen enough: task +sample delete   priority: L
-    It asks first. Answer all
-    Your own tasks stay, unless you tagged one +sample
 [bins] Put the bins out   due: today - 1d   project: home
     Overdue, so most themes give it a color
 [milk] Buy milk   due: today   tags: shop   project: home

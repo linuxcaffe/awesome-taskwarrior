@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.37.0
+Version: 2.38.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,10 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.38.0:
+- A recipe's tasks start with one that says how they work: how to see only these, and how to be rid of them. tw writes it, so
+  it's always there and has the right names. A recipe can let others wait for it: `after: about`
 
 Updates in v2.37.0:
 - A recipe's question can be an event of yours (tw-events 0.5.0): `ask frost: When is your last frost?  event: Last frost`. The
@@ -473,7 +477,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.37.0"
+VERSION = "2.38.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1802,10 +1806,25 @@ class Recipe:
         self.ask_event = ''         # the event of tw-events that date is, 'Last frost'
         self.needs = []             # '2.7: what': the Taskwarrior some of it needs
         self._read(name, None, ())
+        if self.tasks:
+            self.tasks.insert(0, self._about_task())
         for t in self.tasks:
             for start, _ in t.dates.values():
                 if start not in ('today', (self.ask or [''])[0]):
                     raise ValueError(f"{t.recipe}, [{t.step}]: no `ask {start}:` line, and not `today`")
+
+    def _about_task(self):
+        """The first task of every recipe: what these are, and how to be rid of them"""
+        stem = Path(self.label).name.removesuffix('.recipe')
+        tag = stem.replace('-', '_')
+        report = any(re.match(rf'report\.{re.escape(stem)}\.filter\s*=', l) for lines in self.sections.values() for l in lines)
+        own = next((t.project for t in self.tasks if t.recipe == stem), stem)
+        return RecipeTask(stem, 'about', f'How the {stem} tasks work', [
+            f'They came with: tw --recipe {self.label}. They are ordinary tasks: change them, or delete what you have no use for',
+            f'To see only these: task +{tag} list' + (f'. And what you can do now: task {stem}' if report else ''),
+            f'To be rid of them all: task +pack +{tag} delete. It asks first: answer all',
+            "More like this: tw --recipe. What your apps would like you to do: tw --packs",
+            'ID stands for the number in front of a task. Done reading? task ID done'], {}, [], [], '', own)
 
     _FIELD = re.compile(r'\s+(due|wait|scheduled|after|tags|priority|project|done-if|depends|recur|until):\s+')
     _WHEN = re.compile(r'([a-z]\w*)(?:\s*([+-])\s*(\d{1,4})\s*(d|days?|w|wks?|weeks?))?')
@@ -1827,10 +1846,12 @@ class Recipe:
             raise ValueError(f"[{m[1]}] has a field twice")
         if m[1] in mine:
             raise ValueError(f"a second [{m[1]}]")
+        if m[1] == 'about':
+            raise ValueError("[about] is the first task, which tw writes itself")
         words = lambda key: [w for w in re.split(r'[\s,]+', fields.pop(key, '')) if w]
         after, tags, dates = words('after'), words('tags'), {}
         for a in after:
-            if a not in mine:
+            if a not in mine and a != 'about':
                 raise ValueError(f"[{m[1]}] is after [{a}], which isn't above it")
         for tag in tags:
             if not re.fullmatch(r'[@_]?[^\W\d]\w*', tag):
@@ -3269,7 +3290,7 @@ exec bash --rcfile "$HOME/.bashrc" -i
 
         def waits_for(t):
             """The steps before it, and instead of one that was left out, those before that"""
-            for before in (steps[t.recipe, a] for a in t.after):
+            for before in (tasks[0] if a == 'about' else steps[t.recipe, a] for a in t.after):
                 if before.uuid(batch) in there:
                     yield before.uuid(batch)
                 elif before.uuid(batch) not in have:

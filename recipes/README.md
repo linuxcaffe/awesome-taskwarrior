@@ -83,13 +83,16 @@ What can go in one:
 | an indented line under a task | A note, added as an annotation |
 | `ask move: When do you move?  event: Moving day` | The same, and with [tw-events](https://github.com/linuxcaffe/tw-events) the date is kept in your calendar, every year. The tasks hang on it: when it changes, they can move along |
 | `due: move - 4wk` | A date counted from the answer, or from `today`. Also `wait:` and `scheduled:` |
-| `after: boxes` | Waits until that task is done |
-| `tags: shop`  `priority: H`  `project: home` | As you'd expect. Without a project it gets the recipe's name |
+| `after: boxes` | Waits until that task is done. `after: about` waits for the first one, which `tw` writes: how these tasks work |
+| `tags: shop`  `priority: H`  `project: home` | As you'd expect. Without a project it gets the recipe's name, and its tasks always have that as a tag |
 | `# also: gamify` | Worth a look: named, but not installed |
 | `# needs: 2.7: ...` | Tells people with an older Taskwarrior what won't work |
 
 Good to know:
 
+- **The first task explains the others.** `tw` adds it to every recipe: how to see only these tasks, and how to be rid of them.
+- **Names:** call the recipe what it is (`garden`), and its project what it's about, where you'd file it yourself. Something to
+  learn goes under `learn.`: `project: learn.task`.
 - **Only text.** `tw` never runs anything written in a recipe's tasks or notes. Apps come from
   [the registry](../README.md#everything-you-can-install) and nowhere else. Still, read a stranger's recipe before you use
   it: a setting can change how your Taskwarrior behaves.

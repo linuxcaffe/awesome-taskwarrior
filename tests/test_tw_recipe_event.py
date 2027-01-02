@@ -58,7 +58,7 @@ def test_without_tw_events_it_is_a_question(garden):
     rc = garden.home / '.taskrc'
     rc.write_text(rc.read_text().replace('include ~/.task/config/named-dates.rc\n', ''))
     assert garden.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and 'event:' not in garden.out
-    assert len(garden.tasks()) == 4 and not any('event' in t for t in garden.tasks().values()) and not garden.mine.exists()
+    assert len(garden.tasks()) == 5 and not any('event' in t for t in garden.tasks().values()) and not garden.mine.exists()
 
 
 def test_a_wrong_event_says_so(garden):

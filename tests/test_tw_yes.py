@@ -98,7 +98,7 @@ def test_yes_adds_a_recipes_tasks(box):
     (box.repo / 'recipes/r.recipe').write_text('# R\n[a] First\n[b] Second  after: a\n')
     assert box.run('--recipe', 'r') == 0 and not box.tasks()
     for args in (('-y', '--recipe', 'r'), ('--recipe', 'r', '-y')):
-        assert box.run(*args) == 0 and len(box.tasks()) == 2, box.out
+        assert box.run(*args) == 0 and len(box.tasks()) == 3, box.out
 
 
 def test_yes_to_an_update(box):

@@ -108,7 +108,7 @@ def local_day(stamp):
 def test_a_whole_garden(box):
     assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0, box.out
     t = box.tasks()
-    assert set(t) == {'Measure', 'Order', 'Sow', 'Plant'}
+    assert set(t) == {'How', 'Measure', 'Order', 'Sow', 'Plant'}
     assert t['Measure']['tags'] == ['pack', 'garden'] or set(t['Measure']['tags']) == {'pack', 'garden'}
     assert 'due' not in t['Measure'] and t['Measure']['project'] == 'garden' and t['Plant']['project'] == 'yard'
     assert [a['description'] for a in t['Measure']['annotations']] == ['Draw them  [[too]] 🎒', '# of beds: count them']
@@ -127,25 +127,25 @@ def test_a_whole_garden(box):
 def test_never_twice_and_never_back(box):
     box.run('--recipe', 'garden', answers=[str(FROST), ''])
     box.task('/Measure/', 'done'), box.task('/Order/', 'delete'), box.task('/Sow/', 'modify', 'mine')
-    assert box.run('--recipe', 'garden', answers=[str(FROST)]) == 0 and 'You have 4 of its 4' in box.out
+    assert box.run('--recipe', 'garden', answers=[str(FROST)]) == 0 and 'You have 5 of its 5' in box.out
     t = box.tasks()
-    assert set(t) == {'mine', 'Plant'}, t
+    assert set(t) == {'How', 'mine', 'Plant'}, t
     # all closed: a new set, beside the old one
-    box.task('/mine/', 'done'), box.task('/Plant/', 'done')
-    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and len(box.tasks()) == 4, box.out
-    assert len(json.loads(box.task('export').stdout)) == 8
+    [box.task(f'/{w}/', 'done') for w in ('mine', 'Plant', 'How')]
+    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and len(box.tasks()) == 5, box.out
+    assert len(json.loads(box.task('export').stdout)) == 10
     # another year is another set too
     later = FROST.replace(day=1, year=FROST.year + 1)
     assert box.run('--recipe', 'garden', answers=[str(later), '']) == 0
-    assert len(json.loads(box.task('export').stdout)) == 12
+    assert len(json.loads(box.task('export').stdout)) == 15
 
 
 def test_choose_links_past_the_one_left_out(box):
-    assert box.run('--recipe', 'garden', answers=[str(FROST), 'c', 'y', 'n', 'y', 'n']) == 0, box.out
+    assert box.run('--recipe', 'garden', answers=[str(FROST), 'c', 'y', 'y', 'n', 'y', 'n']) == 0, box.out
     t = box.tasks()
-    assert set(t) == {'Measure', 'Sow'} and t['Measure']['uuid'] in str(t['Sow']['depends'])
-    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and 'You have 2 of its 4' in box.out
-    assert set(box.tasks()) == {'Measure', 'Order', 'Sow', 'Plant'}
+    assert set(t) == {'How', 'Measure', 'Sow'} and t['Measure']['uuid'] in str(t['Sow']['depends'])
+    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and 'You have 3 of its 5' in box.out
+    assert set(box.tasks()) == {'How', 'Measure', 'Order', 'Sow', 'Plant'}
 
 
 def test_a_date_gone_by_is_said_and_left_off(box):
@@ -169,7 +169,7 @@ def test_without_a_terminal_none_and_dry_run_shows_them(box):
     assert box.run('--recipe', 'garden') == 0 and 'No terminal to ask, so none added' in box.out
     assert box.run('-y', '--recipe', 'garden') == 0 and 'has no yes, so none added' in box.out
     assert box.run('--recipe', 'garden', '--dry-run') == 0 and 'Order "seeds"' in box.out and '(frost - 10wk)' in box.out
-    assert box.run('--recipe') == 0 and 'garden         A garden  (4 tasks)' in box.out
+    assert box.run('--recipe') == 0 and 'garden         A garden  (5 tasks)' in box.out
     assert not box.tasks()
 
 
@@ -184,12 +184,12 @@ def test_days_without_a_year():
 def test_use_brings_tasks_and_one_question_serves_all(box):
     box.recipe('yard', '# Yard\nuse garden\nask frost: Again?\n[shed] Paint the shed  due: frost\n')
     assert box.run('--recipe', 'yard', answers=[str(FROST), '']) == 0, box.out
-    assert len(box.tasks()) == 5 and all('yard' in t['tags'] for t in box.tasks().values()) and 'Again?' not in box.out
+    assert len(box.tasks()) == 6 and all('yard' in t['tags'] for t in box.tasks().values()) and 'Again?' not in box.out
 
 
 @pytest.mark.parametrize('line', ['[x]', '[X y] z', '[a] b  due: tomorrow', '[a] b  due: frost', '[a] b  after: c', '[a] b  priority: 9', '[a] b  tags: 1x',
                                   '[a] b  project: a b', '[a] b  recur: weekly', '[a] b  done-if: x', '[a] b  due: today  due: today',
-                                  '[a] b\n[a] c', '[a] due: today', 'ask today: When?', 'ask frost:', 'ask a: A?\nask b: B?'])
+                                  '[a] b\n[a] c', '[a] due: today', '[about] Mine', 'ask today: When?', 'ask frost:', 'ask a: A?\nask b: B?'])
 def test_lines_that_are_refused(box, line):
     box.recipe('bad', f'# Bad\n{line}\n')
     assert box.run('--recipe', 'bad', '--dry-run') == 1 and '[X]' in box.out, box.out
@@ -198,7 +198,7 @@ def test_lines_that_are_refused(box, line):
 def test_a_file_of_your_own_and_hidden_text(box):
     (box.tmp / 'my-list.recipe').write_text('# Mine\n[a] Look\x1b[31m here\u202e\n    a\tnote\n')
     assert box.run('--recipe', './my-list.recipe', answers=['']) == 0, box.out
-    t, = box.tasks().values()
+    t = box.tasks()['Look\x1b[31m'.replace('\x1b', '')]
     assert t['description'] == 'Look[31m here' and 'my_list' in t['tags'] and t['project'] == 'my-list'
 
 
@@ -233,6 +233,31 @@ def test_the_pages_example_works(box):
     assert box.run('--recipe', './move.recipe', '--dry-run') == 0 and '(move - 4wk)' in box.out
     assert box.run('--recipe', './move.recipe', answers=[str(FROST), '']) == 0, box.out
     t = box.tasks()
-    assert set(t) == {'Collect', 'Pack', 'Change', 'Hand'} and local_day(t['Hand']['due']) == FROST + timedelta(days=1)
+    assert set(t) == {'How', 'Collect', 'Pack', 'Change', 'Hand'} and local_day(t['Hand']['due']) == FROST + timedelta(days=1)
     assert t['Collect']['annotations'] and t['Change']['priority'] == 'H' and 'shop' in t['Collect']['tags']
     assert box.task('+pack', '+move', 'delete').returncode == 0 and not box.tasks()
+
+
+def test_the_first_task_says_how_they_work(box):
+    """And what it says is true: the commands in it do that"""
+    box.recipe('my-week', '# Week\nreport.my-week.filter=project:learn.task status:pending -BLOCKED\nreport.my-week.columns=id,description\n'
+                          '[one] First  after: about  project: learn.task\n[two] Second  after: one  project: learn.task\n')
+    box.task('add', 'my own')
+    assert box.run('--recipe', 'my-week', answers=['', '']) == 0, box.out
+    how = box.tasks()['How']
+    notes = [a['description'] for a in how['annotations']]
+    assert how['description'] == 'How the my-week tasks work' and how['project'] == 'learn.task' and 'tw --recipe my-week.' in notes[0]
+    assert 'task +my_week list' in notes[1] and notes[1].endswith('task my-week') and 'task +pack +my_week delete' in notes[2]
+    now = lambda: box.task('my-week').stdout
+    assert 'How' in now() and 'First' not in now()          # the others wait for it
+    assert box.task('/How/', 'done').returncode == 0 and 'First' in now() and 'Second' not in now()
+    assert 'my own' not in box.task('+my_week', 'list').stdout and 'Second' in box.task('+my_week', 'list').stdout
+    assert box.task('+pack', '+my_week', 'delete').returncode == 0 and set(box.tasks()) == {'my'}
+
+
+def test_the_one_who_leaves_it_out_can_still_start(box):
+    box.recipe('w', '# W\n[one] First  after: about\n[two] Second  after: one\n')
+    assert box.run('--recipe', 'w', answers=['c', 'n', 'y', 'y']) == 0, box.out
+    assert set(box.tasks()) == {'First', 'Second'} and 'depends' not in box.tasks()['First']
+    box.recipe('v', '# V\nuse w\n')                       # taken in by another recipe: its first task serves all
+    assert box.run('--recipe', 'v', answers=['']) == 0 and box.tasks()['How']['description'] == 'How the v tasks work', box.out

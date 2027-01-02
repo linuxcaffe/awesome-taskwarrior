@@ -425,3 +425,18 @@ An app that does nothing, or not its job, until a person has done something says
 - **No dates, no priority:** it's someone's own list. Tasks get `project:tw.setup.APP +pack`, and hooks are off while they're added.
 - make-awesome (4.29.0) refuses a pack it can't read, and copies it to `registry.d/` and the index. Don't list it in `files=`.
 - `~/.task/config/.tw_packs` remembers what was offered, for all stations; gittw (0.16.1) merges it as a union. Lines are only added.
+
+### Names in a recipe with tasks (2027-01-02)
+
+They end up in someone's own list, so each name has one job:
+
+| Name | Rule | Example |
+|---|---|---|
+| the recipe | one word for what it is, no app's or report's name | `garden`, `tutor` |
+| its tag | the recipe's name, given by `tw`, together with `+pack`. It's what finds them all and cleans them up: never use it for something else | `+garden`, `+tutor` |
+| `project:` | what it's about, where you'd file it yourself. Learning goes under `learn.`, then the subject. Without one it's the recipe's name | `garden`, `learn.task`, `learn.web` |
+| a report | the recipe's name, and only when "what can I do now" needs one | `task garden`, `task tutor` |
+| an app's pack | always `project:tw.setup.APP +pack`, by `tw` | `tw.setup.gittw` |
+
+- **The first task is `tw`'s** (2.38.0), called `about`: where they come from, how to see only these, how to be rid of them. Don't write
+  your own. `after: about` on the first step lets the rest wait until it's read: for a tutorial, not for a garden.
