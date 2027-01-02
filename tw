@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.33.0
+Version: 2.34.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,14 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.34.0:
+- Added: tw -I +TAG installs the apps with that tag (tw -I +focus -hook, as in tw -l): it lists them and asks once, and
+  leaves out what you have and what isn't for this station. --yes and --dry-run as with --recipe
+- Added: the registry has recipes now, one per step of getting things done: tw --recipe lists them, tw --recipe capture.
+  A `# also: APP, APP` line in one names apps to look at, which aren't installed
+- Fixed: tw -u +TAG --dry-run took --dry-run for a tag to leave out, so it was no dry run
+- Tests: tests/test_tw_recipe.py
 
 Updates in v2.33.0:
 - Added: packs. An app that needs a step from you after installing (gittw init, say) can bring it as a task, with the
@@ -424,6 +432,7 @@ import re
 import subprocess
 import argparse
 import signal
+from types import SimpleNamespace
 from typing import NamedTuple
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -440,7 +449,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.33.0"
+VERSION = "2.34.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -869,7 +878,7 @@ TW_FLAGS = [
     Flag('',   '--gen',                 'many', 'Generate cached GTK reports', hidden=True),
     Flag('-h', '--help',                'flag', 'Show help or help on a topic', '[TOPIC]', 'topics'),
     Flag('-i', '--info',                'opt',  'Show app info (all if no name)', '[APP]', 'apps'),
-    Flag('-I', '--install',             'arg',  'Install an application', 'APP', 'apps'),
+    Flag('-I', '--install',             'arg',  'Install an application, or all with a tag', 'APP|+TAG', 'apps'),
     Flag('',   '--install-completion',  'arg',  'Install shell completion script', 'SHELL', 'shells'),
     Flag('',   '--includes',            'flag', 'Show the order rc files are read in, and put it right'),
     Flag('-l', '--list',                'flag', 'List installed/available applications', '[+/-tags]'),
@@ -887,7 +896,7 @@ TW_FLAGS = [
     Flag('-u', '--update',              'opt',  'Update an application (all if no name)', '[APP]', 'installed'),
     Flag('',   '--verify',              'arg',  'Verify application checksums', 'APP', 'installed'),
     Flag('-v', '--version',             'flag', 'Show tw and taskwarrior versions'),
-    Flag('',   '--yes',                 'flag', "Don't ask, with --recipe"),
+    Flag('',   '--yes',                 'flag', "Don't ask, with --recipe and -I +TAG"),
     Flag('-V', '--vit',                 'flag', 'Open a report in vit', '[cmd]', passthrough=True),
 ]
 TW_SHORT_FLAGS = [f.short for f in TW_FLAGS if f.short and not f.hidden]
@@ -1711,6 +1720,7 @@ class Recipe:
         self.apps = []              # in order, each once
         self.sections = {}          # {recipe: [its setting lines]}, used ones first
         self.description = ''
+        self.also = []              # worth a look, not installed
         self._read(name, None, ())
 
     @staticmethod
@@ -1749,6 +1759,9 @@ class Recipe:
         for n, raw in enumerate(text.splitlines(), 1):
             line = raw.strip()
             words = re.split(r'\s#', line, maxsplit=1)[0].split()
+            also = re.match(r'#\s*also:(.*)', line)
+            if also:
+                self.also += [a for a in re.split(r'[\s,]+', also[1]) if a and a not in self.also]
             if not line or line.startswith('#'):
                 continue
             if words[0] == 'use' and len(words) == 2:
@@ -2569,6 +2582,10 @@ class AppManager:
             print("[tw] No recipes in the registry. One of your own: tw --recipe ./mine.recipe (tw --help recipe)")
         for name, text in sorted(recipes.items()):
             about, apps = Recipe.about(text)
+            try:
+                apps = len(Recipe(name, self.registry).apps)        # those of the recipes it uses too
+            except ValueError as e:
+                debug(f"{name}: {e}", 1)
             print(f"  {name:14s} {about}" + (f"  ({apps} app{'s' * (apps != 1)})" if apps else ''))
         return True
 
@@ -2580,6 +2597,19 @@ class AppManager:
         except ValueError as e:
             print(f"[tw] [X] {e}")
             return False
+        return self._install_set(recipe, f'tw --recipe {name}', dry_run, yes)
+
+    def install_tagged(self, tag_filter, dry_run=False, yes=False):
+        """tw -I +TAG: the apps tw -l +TAG lists, as if they were a recipe"""
+        metas = self.registry.get_metas(self.registry.list_apps())
+        apps = [a for a, m in metas.items() if tag_filter.matches(m.get_tags())]
+        if not apps:
+            print(f"[tw] [X] No app in the registry has {tag_filter} (tw --tags lists the tags)")
+            return False
+        chosen = SimpleNamespace(label=str(tag_filter), description='apps with that tag', apps=apps, sections={}, also=[])
+        return self._install_set(chosen, f'tw -I {tag_filter}', dry_run, yes)
+
+    def _install_set(self, recipe, command, dry_run, yes):
         metas = self.registry.get_metas(recipe.apps) if recipe.apps else {}
         unknown = [a for a in recipe.apps if a not in metas]
         if unknown:
@@ -2593,7 +2623,7 @@ class AppManager:
         rc = self.paths.config_dir / RECIPES_RC
         old = rc.read_text() if rc.is_file() else ''
         settings = [l for lines in recipe.sections.values() for l in lines]
-        text = recipes_rc_text(old, recipe.sections) if settings or old else ''
+        text = recipes_rc_text(old, recipe.sections) if recipe.sections and (settings or old) else old
         write = text != old
 
         print(f"[tw] {recipe.label}" + (f": {recipe.description}" if recipe.description else ''))
@@ -2605,6 +2635,9 @@ class AppManager:
                   + f" {_portable(str(rc))} (yours win over them)")
             if write:
                 print(''.join(f'{"":24s}{l}\n' for l in settings), end='')
+        also = [a for a in recipe.also if a not in recipe.apps and not self.manifest.is_installed(a)]
+        if also:
+            print(f"  {'Also worth a look:':22s}{', '.join(also)} (tw -i APP)")
         if not todo and not write:
             print("[tw] [OK] Nothing to do")
             return True
@@ -2635,7 +2668,7 @@ class AppManager:
         print()
         settings_ok = self._write_recipe_settings(rc, text) if write else True
         print(f"[tw] {recipe.label}: installed {len(todo) - len(failed)} of {len(todo)}"
-              + (f"; failed: {', '.join(failed)}. tw --recipe {name} again does what's left" if failed else ""))
+              + (f"; failed: {', '.join(failed)}. {command} again does what's left" if failed else ""))
         return settings_ok and not failed
 
     def _write_recipe_settings(self, rc, text):
@@ -4066,6 +4099,8 @@ Install Taskwarrior extensions from the awesome-taskwarrior registry.
 Usage:
   tw --install <app>        Install an application
   tw --install --dry-run <app>   Preview installation without changes
+  tw --install +focus -hook      All apps with one tag and not another (tw --tags);
+                                 it lists them and asks. --yes doesn't ask
 
 How it Works:
   1. Reads metadata from registry.d/<app>.meta
@@ -4134,9 +4169,10 @@ Usage:
 
 What's in One:
   # Capture: out of your head, fast    The first comment says what it's for
+  # also: gamify                       Worth a look: named, not installed
   use start                            Another recipe, all of it
   app wikitags                         An app in the registry (tw -l)
-  alias.in=add +in                     Any other line: as in .taskrc
+  report.inbox.filter=project.none:    Any other line: as in .taskrc
   include dark-256.theme
 
 How it Works:
@@ -6075,6 +6111,15 @@ def main():
         elif paths.is_dev_mode:
             print(f"[tw] DEV MODE - using local registry: {paths.local_registry}")
     
+    # After a tag too: tw -u +hook --dry-run
+    if args.install or args.update is not None:
+        args.dry_run, args.yes = args.dry_run or '--dry-run' in remaining, args.yes or '--yes' in remaining
+        remaining = [a for a in remaining if a not in ('--dry-run', '--yes')]
+        strange = [a for a in remaining if a.startswith('--')]
+        if strange:
+            print(f"[tw] Error: not a tag, and not for here: {' '.join(strange)}")
+            return 1
+
     # Parse tag filters from remaining args (look for +/- tags)
     tag_filter = None
     tag_args = [arg for arg in remaining if arg.startswith(('+', '-'))]
@@ -6093,12 +6138,17 @@ def main():
     
     if args.install:
         show_dev_mode_if_needed()
-        # Tag filter applies to install
-        if tag_filter:
-            print(f"[tw] Note: Tag filtering not implemented for --install yet")
+        by_tag = args.install[0] in '+-'
+        if remaining and not (by_tag and len(tag_args) == len(remaining)):
+            print(f"[tw] Error: one app at a time, or tags: tw -I APP, tw -I +TAG -TAG (not: {' '.join(remaining)})")
+            return 1
+        if by_tag and args.yes:         # nor do the installers ask
+            with open(os.devnull) as null:
+                os.dup2(null.fileno(), 0)
         if not _shared_station_ok(app_manager, 'install', args.install, args.dry_run):
             return 1
-        ok = app_manager.install(args.install, dry_run=args.dry_run)
+        ok = app_manager.install_tagged(TagFilter([args.install, *tag_args]), args.dry_run, args.yes) if by_tag \
+            else app_manager.install(args.install, dry_run=args.dry_run)
         app_manager.offer_packs(app_manager.installed_now)
         return 0 if ok else 1
 
@@ -6109,7 +6159,7 @@ def main():
     if args.recipe is not None or args.yes:
         if args.recipe is None or remaining:
             print("[tw] Error: " + (f"one recipe at a time, and its flags before or right after it: {' '.join(remaining)}"
-                                    if args.recipe is not None else "--yes goes with --recipe NAME"))
+                                    if args.recipe is not None else "--yes goes with --recipe NAME or -I +TAG"))
             return 1
         show_dev_mode_if_needed()
         if not args.recipe:

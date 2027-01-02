@@ -1,0 +1,6 @@
+# See it your way: terminal, browser, color
+# also: tw-tui, tw-vim, gtk, powerline-taskwarrior
+use start
+app clog               # color for the words that matter
+app vit                # full screen, vim keys
+app tw-web             # in the browser, and on your phone

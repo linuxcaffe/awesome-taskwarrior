@@ -1,0 +1,6 @@
+# Everywhere: your tasks on all your machines
+# also: daily-email, matrix-taskbot
+use start
+app gittw              # sync, backup and history, through git
+app mobilize           # an Android phone, set up
+app tw2ical            # your dates in a calendar

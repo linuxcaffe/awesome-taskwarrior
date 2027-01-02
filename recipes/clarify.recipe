@@ -1,0 +1,4 @@
+# Clarify: what is it, and what's the next action?
+use start
+app subtask            # a checklist in the annotations becomes real tasks
+app deps-mgmt          # what waits for what, as a tree

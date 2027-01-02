@@ -1,0 +1,3 @@
+# Start: Taskwarrior, and one place to adjust it
+app taskwarrior        # skips itself when a 2.x is there
+app tw-tweak           # themes, urgency, hooks, reports, contexts: run tw tweak

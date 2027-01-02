@@ -1,0 +1,5 @@
+# nb: notes that go with your tasks (needs nb)
+use start
+app nb-plugins         # nb tw, nb cal
+app nbnotes            # an nb: annotation gets the task its own note
+app tw2nb              # finished tasks go to your journal

@@ -1,0 +1,10 @@
+# Engage: choose, and do
+# also: stop-started, gamify
+use start
+app need-priority      # priorities 1 to 6, by need
+app tod-filter         # mornings for morning things
+app alarms             # alarm:4min, and it rings
+app smart-nag          # what you shouldn't forget, in your face
+app timelog            # start and stop, written down
+app t                  # and read back
+app fzf                # find a task as you type

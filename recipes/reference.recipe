@@ -1,0 +1,5 @@
+# Reference: what you keep, but don't do
+# also: nb-plugins, nbnotes, tw2nb
+use start
+app annn               # annotations in your editor
+app taskopen           # open the links and files in them

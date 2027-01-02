@@ -226,3 +226,74 @@ def test_a_theme_beside_a_task_built_from_source_is_there(tmp_path, monkeypatch)
     monkeypatch.setenv('PATH', str(tmp_path / 'bin'))
     assert tw._include_target('x-256.theme', tmp_path / 'taskrc') == rc / 'x-256.theme'
     assert tw._include_target('y-256.theme', tmp_path / 'taskrc') is None
+
+
+# ── by tag, and the registry's own recipes (2.34.0) ──
+
+def test_install_by_tag(box):
+    box.app('one', 'tags=focus, hook\n'), box.app('two', 'tags=focus\n'), box.app('zed', 'tags=hook\n')
+    for args in (('-I', '+focus', '--dry-run'), ('-I', '--dry-run', '+focus'), ('-I', '+focus', '-zed', '--dry-run')):
+        assert box.run(*args) == 0 and 'one, two' in box.out and not box.ran(), box.out
+    assert box.run('-I', '+focus') == 1 and '--yes goes ahead' in box.out and not box.ran()
+    assert box.run('-I', '+focus', '-hook', '--yes') == 0 and box.ran() == ['two'], box.out
+    assert box.run('-I', '--yes', '+focus') == 0 and box.ran() == ['two', 'one'] and 'installed 1 of 1' in box.out
+    assert box.run('-I', '+focus', '--yes') == 0 and 'Nothing to do' in box.out and not box.rc.exists()
+
+
+def test_install_by_tag_asks(box):
+    box.app('one', 'tags=focus\n')
+    master, slave = pty.openpty()
+    p = subprocess.Popen([sys.executable, str(box.repo / 'tw'), '-I', '+focus'], env=box.env, stdin=slave,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    os.close(slave)
+    os.write(master, b'n\n')
+    out = p.communicate(timeout=60)[0].decode()
+    os.close(master)
+    assert p.returncode == 0 and 'Go ahead?' in out and not box.ran()
+
+
+@pytest.mark.parametrize('args, says', [(('+nope',), 'No app'), (('+focus', 'one'), 'one app at a time'), (('one', 'two'), 'one app at a time'),
+                                        (('+focus', '--nope'), 'not a tag')])
+def test_install_by_tag_refuses(box, args, says):
+    box.app('one', 'tags=focus\n')
+    assert box.run('-I', *args) == 1 and says in box.out and not box.ran(), box.out
+
+
+def test_an_update_by_tag_can_be_a_dry_run(box):
+    box.app('one', 'tags=focus\n')
+    box.run('-I', 'one')
+    meta = box.repo / 'registry.d/one.meta'
+    meta.write_text(meta.read_text().replace('version=1.0', 'version=1.1'))
+    assert box.run('-u', '+focus', '--dry-run') == 0 and 'one: v1.0 -> v1.1' in box.out and 'No terminal' not in box.out
+
+
+def test_also_names_apps_and_installs_none(box):
+    box.recipe('r', '# R\n# also: two, zed\napp one\n')
+    box.run('-I', 'two')
+    assert box.run('--recipe', 'r', '--yes') == 0 and 'Also worth a look:' in box.out and box.ran() == ['two', 'one']
+    assert 'zed (tw -i APP)' in box.out and 'two, zed' not in box.out
+
+
+def real():
+    return tw.RegistryManager(type('P', (), {'is_dev_mode': True, 'source': None, 'local_registry': ROOT / 'registry.d'}))
+
+
+def test_the_registrys_recipes_can_be_read_and_know_every_app():
+    registry = real()
+    apps, named = set(registry.list_apps()), set()
+    for name in registry.list_recipes():
+        r = tw.Recipe(name, registry)
+        assert r.description and r.apps and set(r.apps + r.also) <= apps, name
+        if name != 'everything':
+            named |= {*r.apps, *r.also}
+    assert named == apps, 'in no recipe, and not in an `# also:` line'
+    assert set(tw.Recipe('everything', registry).apps) == apps
+
+
+def test_their_settings_work(box):
+    (box.home / 'all.rc').write_text('\n'.join(l for n in real().list_recipes() for ls in tw.Recipe(n, real()).sections.values() for l in ls))
+    (box.home / '.taskrc').write_text('data.location=~/.task\nnews.version=9.9.9\nconfirmation=no\ninclude ~/all.rc\n')
+    task = lambda *a: subprocess.run(['task', 'rc.verbose=nothing', *a], env=box.env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    task('add', 'milk', 'in', 'the', 'fridge'), task('add', 'project:home', 'sorted')
+    r = task('inbox')
+    assert r.returncode == 0 and 'milk in the fridge' in r.stdout and 'sorted' not in r.stdout, r.stdout + r.stderr

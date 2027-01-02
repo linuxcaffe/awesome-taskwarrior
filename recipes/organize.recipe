@@ -1,0 +1,5 @@
+# Organize: everything where and when it belongs
+use start
+app agenda-edate       # an agenda by the date that matters for each task
+app recurrence-overhaul    # repeats that keep all their dates
+app events             # holidays and the moon in your calendar

@@ -1,0 +1,5 @@
+# Reflect: the weekly review
+use start
+app dash               # all of it at a glance
+app resched            # dates gone stale, one key each
+app sanity-check       # overdue, stuck, contradictory: a key per fix

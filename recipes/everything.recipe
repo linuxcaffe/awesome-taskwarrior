@@ -1,0 +1,19 @@
+# Everything: the whole fleet. To look around in, more than to live in
+use capture
+use clarify
+use organize
+use reflect
+use engage
+use reference
+use views
+use everywhere
+use nb
+use hledger
+app stop-started
+app gamify
+app tw-vim
+app tw-tui
+app gtk
+app powerline-taskwarrior
+app daily-email
+app matrix-taskbot

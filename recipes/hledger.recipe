@@ -1,0 +1,5 @@
+# hledger: time and money in plain text (needs hledger)
+use start
+app timelog            # start and stop, in a timeclock file
+app t                  # clock in, clock out, reports
+app hledger-add        # done with "pay rent"? It asks for the entry
