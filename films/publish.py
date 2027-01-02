@@ -57,8 +57,9 @@ def main(args):
     if len(args) != 4:
         raise SystemExit(__doc__)
     out, repo, recipe, alt = Path(args[0]), args[1], Path(args[2]).name, args[3]
-    if not (DEV / repo).is_dir() or not (FILMS / recipe).is_file() or repo not in versions():
-        raise SystemExit(f'publish: needs {DEV / repo}, {FILMS / recipe} and {repo} in the registry')
+    if not (DEV / repo).is_dir() or not (FILMS / recipe).is_file() or \
+            not (repo in versions() or list((DEV / repo).glob('*.meta'))):        # a new app isn't in the registry yet
+        raise SystemExit(f'publish: needs {DEV / repo}, {FILMS / recipe} and a .meta for {repo}')
     if set('|\n') & set(alt):
         raise SystemExit('publish: no | or line break in the alt text')
     name = Path(recipe).stem + out.suffix

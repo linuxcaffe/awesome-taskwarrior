@@ -24,5 +24,5 @@ with Film('tw-vim', f"export VIMINIT='{VIMINIT}'; tw-vim today", sys.argv[1], bi
     f.press('f', 600, 'filter it', wait=.5)
     f.type('+music', 'filter it', 'f')
     f.off('Enter')
-    f.until('3 tasks')
-    f.shot(3200, 'Enter', 'only the music')
+    f.until('3/11 tasks')
+    f.shot(3200, 'Enter', 'only the music: 3 of 11')
