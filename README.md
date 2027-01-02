@@ -189,6 +189,7 @@ task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches 
 - [t](https://github.com/linuxcaffe/t) v1.4.0 — A command-line time log: clock in and out, check status, and query periods in hledger timeclock files
 - [taskwarrior](https://github.com/linuxcaffe/taskwarrior-2.6) v2.6.5-1 — Installs or updates Taskwarrior 2.6.5: the task2 deb on Termux, or a build into ~/.local on Linux (no sudo); a 3.x is replaced only if you say yes
 - [tw-tui](https://github.com/linuxcaffe/tw-tui) v25.4-tw26 — Terminal UI for Taskwarrior 2.6.x: a fork of taskwarrior-tui pinned to the last version for Taskwarrior 2
+- [tw-vim](https://github.com/linuxcaffe/tw-vim) v2.0.0 — Taskwarrior in vim and neovim: reports as a grid, and colors for Taskwarrior's files
 - [tw-web](https://github.com/linuxcaffe/tw-web) v2.3.0 — A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda, Calendar and Dashboard, installable as a PWA, updated in place by tw -u
 - [vit](https://github.com/linuxcaffe/vit) v1.4.17 — Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
 

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# HANDCRAFTED
+# Why: a vim plugin is a folder, not a file: it goes to ~/.task/vim/tw-vim with its subfolders, and
+# each station's vim and neovim get a link to it (tw-vim --link). No vimrc is ever touched.
+set -euo pipefail
+
+# ============================================================================
+# tw-vim - Installer
+#
+# Installs:
+#   ~/.task/vim/tw-vim/...              the plugin; shared between stations, like all of ~/.task
+#   ~/.task/scripts/tw-vim              the command
+#   ~/.task/docs/tw-vim_README.md
+#   ~/.vim/pack/tw/start/tw-vim         a link, for vim; neovim's is in ~/.local/share/nvim/site
+#
+# tw -I stages the files beside this installer (checksums verified); run on its own,
+# it downloads them from BASE_URL.
+# ============================================================================
+
+VERSION="2.0.0"
+APPNAME="tw-vim"
+BASE_URL="https://raw.githubusercontent.com/linuxcaffe/tw-vim/main"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+tw_msg()     { echo -e "${BLUE}[tw]${NC} $*"; }
+tw_success() { echo -e "${GREEN}[tw] [OK]${NC} $*"; }
+tw_error()   { echo -e "${RED}[tw] [FAIL]${NC} $*" >&2; }
+
+TASK_DIR="${TW_TASK_DIR:-${HOME}/.task}"
+SCRIPTS_DIR="${TASK_DIR}/scripts"
+DOCS_DIR="${TASK_DIR}/docs"
+PLUGIN_DIR="${TASK_DIR}/vim/tw-vim"
+MANIFEST_FILE="${TASK_DIR}/config/.tw_manifest"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The plugin's files. Every name is unique, folders aside: tw checks them by name.
+PLUGIN_FILES=(
+    plugin/tw_vim.vim
+    autoload/tw.vim
+    autoload/tw/act.vim
+    autoload/tw/grid.vim
+    autoload/tw/status.vim
+    autoload/tw/text.vim
+    autoload/airline/extensions/taskwarrior.vim
+    ftdetect/tw_files.vim
+    ftplugin/taskdata_tw.vim
+    ftplugin/taskedit_tw.vim
+    ftplugin/taskinfo_tw.vim
+    ftplugin/taskrc_tw.vim
+    ftplugin/taskreport_tw.vim
+    syntax/taskdata.vim
+    syntax/taskedit.vim
+    syntax/taskinfo.vim
+    syntax/taskrc.vim
+    syntax/taskreport.vim
+    doc/tw-vim.txt
+    doc/tags
+)
+
+# place SRC DEST: copy SRC from beside this installer, else download it
+place() {
+    local src="$1" dest="$2"
+    mkdir -p "$(dirname "$dest")"
+    if [[ -f "${SCRIPT_DIR}/${src}" ]]; then
+        cp "${SCRIPT_DIR}/${src}" "$dest"
+    else
+        curl -fsSL "${BASE_URL}/${src}" -o "$dest" || { tw_error "Failed to download ${src}"; return 1; }
+    fi
+}
+
+# Rewrite this app's lines in the manifest: none, or one for each file given
+record() {
+    mkdir -p "$(dirname "$MANIFEST_FILE")"
+    touch "$MANIFEST_FILE"
+    grep -v "^${APPNAME}|" "$MANIFEST_FILE" > "${MANIFEST_FILE}.tmp" || true
+    local ts f
+    ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    for f in "$@"; do
+        echo "${APPNAME}|${VERSION}|${f}||${ts}" >> "${MANIFEST_FILE}.tmp"
+    done
+    mv "${MANIFEST_FILE}.tmp" "$MANIFEST_FILE"
+}
+
+install() {
+    tw_msg "Installing ${APPNAME} v${VERSION}..."
+    local f installed=()
+    for f in "${PLUGIN_FILES[@]}"; do
+        place "$f" "${PLUGIN_DIR}/${f}"
+        installed+=("${PLUGIN_DIR}/${f}")
+    done
+    tw_msg "Installed: ${PLUGIN_DIR}"
+    place tw-vim "${SCRIPTS_DIR}/tw-vim"
+    chmod +x "${SCRIPTS_DIR}/tw-vim"
+    place README.md "${DOCS_DIR}/tw-vim_README.md"
+    record "${SCRIPTS_DIR}/tw-vim" "${installed[@]}" "${DOCS_DIR}/tw-vim_README.md"
+
+    TW_TASK_DIR="$TASK_DIR" "${SCRIPTS_DIR}/tw-vim" --link \
+        || tw_msg "NOTE: not linked into every editor here (see above); the tw-vim command works all the same"
+    tw_success "Installed ${APPNAME} v${VERSION}"
+    tw_msg "Run: tw-vim    In vim: :TW    Keys: g?"
+    tw_msg "Another station gets the files with ~/.task; run there once: tw-vim --link"
+}
+
+remove() {
+    tw_msg "Removing ${APPNAME}..."
+    if [[ -x "${SCRIPTS_DIR}/tw-vim" ]]; then
+        TW_TASK_DIR="$TASK_DIR" "${SCRIPTS_DIR}/tw-vim" --unlink || true
+    fi
+    local f
+    if [[ -f "$MANIFEST_FILE" ]]; then
+        while read -r f; do
+            f="${f/#\~/$HOME}"
+            if [[ -f "$f" ]]; then rm -f "$f"; fi
+        done < <(awk -F'|' -v a="$APPNAME" '$1 == a {print $3}' "$MANIFEST_FILE")
+        record
+    fi
+    # Its folders, if nothing else is in them
+    if [[ -d "$PLUGIN_DIR" ]]; then find "$PLUGIN_DIR" -depth -type d -empty -delete; fi
+    rmdir "${TASK_DIR}/vim" 2>/dev/null || true
+    tw_success "Removed ${APPNAME}"
+}
+
+case "${1:-install}" in
+    install)          install ;;
+    remove|uninstall) remove ;;
+    *) echo "Usage: $0 {install|remove}"; exit 1 ;;
+esac
