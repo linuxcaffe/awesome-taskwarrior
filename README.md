@@ -175,7 +175,7 @@ task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches 
 
 - [annn](https://github.com/linuxcaffe/annnotate) v0.8.1 — Opens a task's annotations in your editor: add, list, label or remove them with short commands
 - [clog](https://github.com/linuxcaffe/clog) v1.5.1 — Colors the words that matter in Taskwarrior reports, on top of your theme, by regex rules per report; and log files (tail -f x.log | clog)
-- [dash](https://github.com/linuxcaffe/tw-dash) v0.2.3 — Your tasks at a glance in the terminal: the most pressing one, totals, what's due, your own panels
+- [dash](https://github.com/linuxcaffe/tw-dash) v0.3.0 — Your tasks at a glance in the terminal: the most pressing one, totals, what's due, your own panels
 - [deps-mgmt](https://github.com/linuxcaffe/tw-deps-mgmt-hook) v0.3.1 — Manages finishing and deleting tasks that have dependencies, and shows dependency trees
 - [events](https://github.com/linuxcaffe/tw-events) v0.5.0 — Named dates: event:last_frost-4w sets a task's due. And holidays, the moon, seasons and your own events in your calendar
 - [fzf](https://github.com/linuxcaffe/tw-fzf) v0.1.1 — Find a task as you type, and act on it (tw fzf garden, tw +work fzf); needs fzf
