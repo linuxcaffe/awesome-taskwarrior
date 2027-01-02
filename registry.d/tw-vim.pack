@@ -1,0 +1,4 @@
+# tw-vim: after installing (tw --packs tw-vim)
+[link] each-station: Link tw-vim into vim on {station}
+    On {station}, once its ~/.task has synced: tw-vim --link
+    To see where things are: tw-vim --check
