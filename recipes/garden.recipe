@@ -1,6 +1,8 @@
 # Plant a garden this year: what to do when, counted from your last frost
-# also: events
-ask frost: When is your last frost?
+# also: taskopen, annn
+app events             # keeps the date of your last frost: a late one, and the tasks can move along
+
+ask frost: When is your last frost?   event: Last frost
 
 report.garden.description=The garden: what you can do next
 report.garden.filter=project:garden status:pending -BLOCKED
@@ -11,11 +13,13 @@ report.garden.sort=due+,entry+
 [beds] Measure the beds, and draw them
     Watch where the sun is: most vegetables want six hours of it or more
     Draw last year's too: tomatoes and beans like a new place each year
+    Other tasks wait for this one. When it's done they're free: task garden shows them, task blocked shows what still waits
 [choose] Choose what to grow   after: beds
     Start with what you like to eat. Five kinds is plenty the first year
     Tomatoes, peas, beans, lettuce and garlic are what these tasks are about: delete what you don't grow
 [seeds] Order seeds   due: frost - 10wk   after: choose
     The packet knows better than these tasks: go by its dates when they differ
+    Keep the shop with the task: task ID annotate https://... and with taskopen, tw ID open takes you there
 [compost] Get compost, pots and soil for seedlings   due: frost - 8wk
 [tomatoes-in] Sow tomatoes indoors   due: frost - 6wk   after: seeds
     Warm until they're up, then as much light as you can give them
@@ -23,12 +27,14 @@ report.garden.sort=due+,entry+
     Not while the ground is wet: squeeze a handful, and it should crumble
 [peas] Sow peas outside   due: frost - 4wk   after: seeds, dig
     They don't mind a light frost. Give them something to climb
+    Only want to see it when it's near? task ID modify wait:due-2wk. That due is this task's own
 [lettuce] Sow the first lettuce outside   due: frost - 3wk   after: seeds, dig
     A short row every two weeks, and you'll have it all summer
 [harden] Get the tomatoes used to the outdoors   due: frost + 1wk   after: tomatoes-in
     An hour in the shade on the first day, longer every day, for a week or so
 [tomatoes-out] Plant the tomatoes out   due: frost + 2wk   after: harden, dig
     Deep, up to the first leaves. Look at the forecast first: one cold night undoes it
+    A late frost? events set "Last frost" and the new date, and it offers to move what hangs on it
 [beans] Sow beans outside   due: frost + 2wk   after: seeds, dig
 [mulch] Mulch around everything   due: frost + 5wk   after: tomatoes-out
     Less weeding, less watering
@@ -36,3 +42,4 @@ report.garden.sort=due+,entry+
     Before the ground freezes, pointed end up
 [notes] Write down what worked   due: frost + 24wk
     What you'd grow again, and where it stood: next year's first task will ask
+    Notes you made along the way (task ID annotate slugs again) are still there: task project:garden all

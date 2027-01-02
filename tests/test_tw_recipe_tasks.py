@@ -76,7 +76,7 @@ def box(request, tmp_path):
                 except OSError:
                     break
                 out += data
-                while answers and out.count(b']: ') + out.count(b'the tasks): ') > asked:
+                while answers and out.count(b']: ') + out.count(b'the tasks): ') + out.count(b'another date): ') > asked:
                     asked += 1
                     os.write(fd, answers.pop(0).encode() + b'\n')
             self.out = out.decode(errors='replace').replace('\r', '')
@@ -204,7 +204,8 @@ def test_a_file_of_your_own_and_hidden_text(box):
 
 @pytest.mark.parametrize('name', ['garden', 'sample'])
 def test_the_registrys_own(box, name):
-    box.recipe(name, (ROOT / 'recipes' / f'{name}.recipe').read_text())
+    text = (ROOT / 'recipes' / f'{name}.recipe').read_text()
+    box.recipe(name, ''.join(l for l in text.splitlines(True) if not l.startswith('app ')))     # no apps in this registry
     box.task('add', 'my own task')
     answers = [str(FROST), ''] if name == 'garden' else ['']
     assert box.run('--recipe', name, answers=[''] + answers if name == 'garden' else answers) == 0, box.out

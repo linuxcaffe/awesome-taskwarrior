@@ -20,7 +20,7 @@ No `tw` yet? One line [installs it](../README.md#install). New here? Start with 
 | Recipe | What you get |
 |---|---|
 | [`sample`](sample.recipe) | A dozen invented tasks to play with. `task +sample delete` takes them away again |
-| [`garden`](garden.recipe) | Plant a garden this year. It asks for your last frost, and works out when to order, sow and plant |
+| [`garden`](garden.recipe) | Plant a garden this year. It asks for your last frost, and works out when to order, sow and plant. A late frost? The tasks can move along |
 
 **A way of working,** one step at a time. They go together, so take as many as you like:
 
@@ -81,6 +81,7 @@ What can go in one:
 | `ask move: When do you move?` | One question, answered with a date |
 | `[boxes] Collect boxes` | A task. The name in brackets is how the recipe knows it |
 | an indented line under a task | A note, added as an annotation |
+| `ask move: When do you move?  event: Moving day` | The same, and with [tw-events](https://github.com/linuxcaffe/tw-events) the date is kept in your calendar, every year. The tasks hang on it: when it changes, they can move along |
 | `due: move - 4wk` | A date counted from the answer, or from `today`. Also `wait:` and `scheduled:` |
 | `after: boxes` | Waits until that task is done |
 | `tags: shop`  `priority: H`  `project: home` | As you'd expect. Without a project it gets the recipe's name |
@@ -97,6 +98,19 @@ Good to know:
 - **Changed your mind?** `task +pack +move delete` removes its tasks. `tw -r APP` removes an app, and its settings are in a
   part of their own in `~/.task/config/recipes.rc`.
 - **No questions, please:** `tw -y --recipe sample`. More in `tw --help recipe`.
+
+## Show what's possible
+
+A recipe is also a good place to come across something new. A few that fit in well:
+
+- **`after:`** shows what it is to wait for another task: `task blocked` has those that wait, `task blocking` what they wait for.
+- **A note can do something.** A web address, a file (`file: ~/garden/beds.png`) or a note in nb (`nb: garden:beds.md`) opens with
+  `tw ID open`, once [taskopen](https://github.com/linuxcaffe/taskopen) is there. `tw ID open any` shows all you can do with it.
+- **A date can lean on another date.** `task 12 modify wait:due-2wk` counts from the task's own due, `task add Mulch due:12.due+3wk`
+  from task 12's, and `task calc '12.due - 9.due'` says how long there is between two. Worked out once, when you type it; a date
+  that should keep following a day is an [event](https://github.com/linuxcaffe/tw-events): `event:last_frost+3w`.
+- **`wait:`** keeps a task out of sight until its day, and `scheduled:` says when to start.
+- **A note can say what to type next,** right where it's useful: `To be rid of these: task +sample delete`.
 
 ## Share yours
 

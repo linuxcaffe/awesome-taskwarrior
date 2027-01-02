@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.36.0
+Version: 2.37.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,11 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.37.0:
+- A recipe's question can be an event of yours (tw-events 0.5.0): `ask frost: When is your last frost?  event: Last frost`. The
+  answer goes in your calendar, every year; its tasks hang on it (event:last_frost-4w), so they can move when it does; and the
+  next time the recipe knows the date. Without tw-events it is a question like before
 
 Updates in v2.36.0:
 - Added: tw -y (--yes) answers yes, anywhere: to tw's own questions (tw -y -u, tw -y --recipe capture), and to task's
@@ -468,7 +473,7 @@ import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.36.0"
+VERSION = "2.37.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1794,6 +1799,7 @@ class Recipe:
         self.also = []              # worth a look, not installed
         self.tasks = []             # [RecipeTask]
         self.ask = None             # (name, question): the date theirs count from
+        self.ask_event = ''         # the event of tw-events that date is, 'Last frost'
         self.needs = []             # '2.7: what': the Taskwarrior some of it needs
         self._read(name, None, ())
         for t in self.tasks:
@@ -1909,7 +1915,11 @@ class Recipe:
                 name, question = re.match(r'ask\s+([a-z]\w*):\s*(.*)', line).groups()
                 if name == 'today' or self.ask and self.ask[0] != name:
                     raise ValueError(f"{label}, line {n}: " + ("today is today" if name == 'today' else f"one question is enough, and there's `ask {self.ask[0]}:`"))
-                self.ask = self.ask or (name, question)
+                question, _, event = (w.strip() for w in re.sub(r'\s+event:\s+', '\0', question, count=1).partition('\0'))
+                if event and not re.fullmatch(r'[^\W\d_]\w*( \w+)*', event) or not question:
+                    raise ValueError(f"{label}, line {n}: an event is a name in plain words, after the question: event: Last frost")
+                if not self.ask:
+                    self.ask, self.ask_event = (name, question), event
             elif re.match(r'include\s+\S|[^\s=#]+\s*=', line):
                 settings.append(line)
             else:
@@ -2895,6 +2905,7 @@ exec bash --rcfile "$HOME/.bashrc" -i
             print(f"[tw] [X] {e}")
             return False
         ok = self._install_set(recipe, f'tw --recipe {name}', dry_run)
+        self.rc = TaskRC()       # an app just installed may have brought settings
         if ok is None:                                  # said no
             return True
         return self._offer_recipe_tasks(recipe, f'tw --recipe {name}', dry_run) and ok
@@ -3164,9 +3175,12 @@ exec bash --rcfile "$HOME/.bashrc" -i
         if recipe.ask:
             name, question = recipe.ask
             last = max([t.dates[k][1] for t in tasks for k in t.dates if t.dates[k][0] == name], default=0)
+            known = self._event_date(recipe.ask_event)
+            hint = f"Enter: {known}, as in your events; or another date" if known else \
+                f'like {today.year}-05-10, or May 10; Enter skips the tasks'
             while name not in answers:
                 try:
-                    text = input(f"[tw] {question} (like {today.year}-05-10, or May 10; Enter skips the tasks): ").strip()
+                    text = input(f"[tw] {question} ({hint}): ").strip() or known
                 except (EOFError, KeyboardInterrupt):
                     print()
                     text = ''
@@ -3201,6 +3215,7 @@ exec bash --rcfile "$HOME/.bashrc" -i
         if have:
             print(f"[tw] You have {len(have)} of its {n} already: task {mine}")
         if not new:
+            self._keep_event(recipe, answers)
             return True
         late = [t for t in new if 'due' in t.dates and t.dates['due'][0] != 'today' and t.day('due', answers) < today]
         print(f"[tw] {recipe.label} comes with {n}:" if not have else "[tw] The others:")
@@ -3210,14 +3225,43 @@ exec bash --rcfile "$HOME/.bashrc" -i
         if not add:
             print(('\n' if add is None else '') + f"[tw] No tasks added. Later: {command}")
             return True
-        if not self._add_recipe_tasks(tasks, add, late, have, batch, answers, tag):
+        event = self._keep_event(recipe, answers)
+        if not self._add_recipe_tasks(tasks, add, late, have, batch, answers, tag, event):
             print(f"[tw] [X] Taskwarrior didn't take them. To try again: {command}")
             return False
         print(f"[tw] [+] Added {len(add)} task{'s' * (len(add) > 1)}. To see {'them' if len(add) > 1 else 'it'}: task {mine}\n"
               f"[tw] To be rid of them all: task {mine} delete")
         return True
 
-    def _add_recipe_tasks(self, tasks, add, late, have, batch, answers, tag):
+    def _events(self, *args, **kwargs):
+        """Run tw-events; None when it isn't here, or is older than the links (0.5.0)"""
+        command = self.paths.task_dir / 'scripts' / 'events'
+        if not command.is_file() or self._rc_value('uda.event.type') != 'string':
+            return None
+        try:
+            return subprocess.run([sys.executable, str(command), *args], text=True, **kwargs)
+        except OSError:
+            return None
+
+    def _event_date(self, event, near=None):
+        """The next date of this event, or the one nearest to a day, as text. '' when there is none"""
+        r = event and self._events('when', event, *(['--near', str(near)] if near else []), capture_output=True, stdin=subprocess.DEVNULL)
+        return r.stdout.strip() if r and r.returncode == 0 else ''
+
+    def _keep_event(self, recipe, answers):
+        """Put the answer in the events: a new one comes back every year, another date for a known one is for that year.
+        Returns the name tasks can hang on, or ''"""
+        event = recipe.ask_event
+        if not event or self._rc_value('uda.event.type') != 'string':
+            return ''
+        day = answers[recipe.ask[0]]
+        known = self._event_date(event, day)
+        if known != str(day):
+            sys.stdout.flush()
+            self._events('set', event, str(day) if known else f'{day:%m-%d}')       # it asks about tasks that hang on it already
+        return event.lower().replace(' ', '_') if self._event_date(event, day) == str(day) else ''
+
+    def _add_recipe_tasks(self, tasks, add, late, have, batch, answers, tag, event=''):
         now = datetime.now(timezone.utc).replace(microsecond=0)
         stamp = lambda when: when.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         steps = {(t.recipe, t.step): t for t in tasks}
@@ -3239,6 +3283,9 @@ exec bash --rcfile "$HOME/.bashrc" -i
                 day = t.day(key, answers)
                 if t not in late and not (key == 'wait' and day <= answers['today']):
                     task[key] = stamp(datetime(day.year, day.month, day.day))       # midnight here
+            if event and 'due' in task and t.dates['due'][0] != 'today':
+                days = t.dates['due'][1]
+                task['event'] = event + (f'{days // 7:+}w' if days and days % 7 == 0 else f'{days:+}d' if days else '')
             if t.priority:
                 task['priority'] = t.priority
             if t.after:
