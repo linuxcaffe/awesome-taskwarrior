@@ -191,7 +191,7 @@ task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches 
 - [tw-tui](https://github.com/linuxcaffe/tw-tui) v25.4-tw26 — Terminal UI for Taskwarrior 2.6.x: a fork of taskwarrior-tui pinned to the last version for Taskwarrior 2
 - [tw-vim](https://github.com/linuxcaffe/tw-vim) v2.0.0 — Taskwarrior in vim and neovim: reports as a grid, and colors for Taskwarrior's files
 - [tw-web](https://github.com/linuxcaffe/tw-web) v2.3.0 — A web and phone app for Taskwarrior 2.6.2: List, Kanban, Agenda, Calendar and Dashboard, installable as a PWA, updated in place by tw -u
-- [vit](https://github.com/linuxcaffe/vit) v1.4.18 — Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
+- [vit](https://github.com/linuxcaffe/vit) v1.4.19 — Full-screen terminal interface for Taskwarrior 2.6.x with Vim key bindings (VIT 1.x, Perl/Curses)
 
 <!-- /extensions -->
 
