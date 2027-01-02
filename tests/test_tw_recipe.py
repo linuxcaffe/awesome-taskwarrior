@@ -283,7 +283,7 @@ def test_the_registrys_recipes_can_be_read_and_know_every_app():
     apps, named = set(registry.list_apps()), set()
     for name in registry.list_recipes():
         r = tw.Recipe(name, registry)
-        assert r.description and r.apps and set(r.apps + r.also) <= apps, name
+        assert r.description and (r.apps or r.tasks) and set(r.apps + r.also) <= apps, name
         if name != 'everything':
             named |= {*r.apps, *r.also}
     assert named == apps, 'in no recipe, and not in an `# also:` line'

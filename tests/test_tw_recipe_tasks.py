@@ -1,0 +1,216 @@
+"""tw 2.35.0: tasks in recipes. A made-up registry and a throwaway HOME; tw runs for real, in a terminal of its own, with a
+real `task` (each one in TASKS: the one on PATH, and 2.6.2)."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pty
+import select
+import shutil
+import subprocess
+import sys
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+TW = ROOT / 'tw'
+TASKS = [p for p in (shutil.which('task'), '/usr/local/bin/task') if p and os.access(p, os.X_OK)]
+TASKS = list(dict.fromkeys(os.path.realpath(p) for p in TASKS))
+loader = importlib.machinery.SourceFileLoader('tw_cli_recipe_tasks', str(TW))
+tw = importlib.util.module_from_spec(importlib.util.spec_from_loader('tw_cli_recipe_tasks', loader))
+loader.exec_module(tw)
+
+TODAY = date.today()
+FROST = TODAY + timedelta(days=100)
+GARDEN = '''# A garden
+ask frost: When is your last frost?
+[beds] Measure the beds
+    Draw them  [[too]] 🎒
+    # of beds: count them
+[seeds] Order "seeds" $(touch PWNED)   due: frost - 10wk   after: beds
+[in] Sow indoors   due: frost - 42d  wait: frost - 8wk  after: seeds  tags: warm, @home  priority: H
+[out] Plant out   due: frost + 1wk   after: in   project: yard
+'''
+
+
+@pytest.fixture(params=TASKS, ids=lambda p: Path(p).parent.parent.name)
+def box(request, tmp_path):
+    home, repo, bin_ = tmp_path / 'home', tmp_path / 'repo', tmp_path / 'bin'
+    for d in (home / '.task/config', home / '.task/hooks', repo / 'registry.d', repo / 'installers', repo / 'recipes', bin_):
+        d.mkdir(parents=True)
+    shutil.copy(TW, repo / 'tw')
+    (bin_ / 'task').symlink_to(request.param)
+    (home / '.taskrc').write_text('data.location=~/.task\nnews.version=9.9.9\ncontext.other.read=+other\ncontext=other\n')
+    hook = home / '.task/hooks/on-add_mark.sh'                 # a hook that would be seen
+    hook.write_text('#!/bin/sh\nread t; touch "$HOME/hooked"; echo "$t"\n')
+    hook.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('TASK', 'TW_', 'XDG_'))}
+    env.update(HOME=str(home), PATH=f"{bin_}:{env['PATH']}", TZ='America/Toronto')
+
+    class Box:
+        out = ''
+
+        def recipe(self, name, text):
+            (repo / 'recipes' / f'{name}.recipe').write_text(text)
+
+        def run(self, *args, answers=None):
+            """answers: typed in a terminal, each when tw asks. None: no terminal"""
+            cmd = [sys.executable, str(repo / 'tw'), *args]
+            if answers is None:
+                r = subprocess.run(cmd, env=env, cwd=tmp_path, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+                self.out = r.stdout + r.stderr
+                return r.returncode
+            pid, fd = pty.fork()
+            if not pid:
+                os.chdir(tmp_path)
+                os.execve(sys.executable, cmd, env)
+            out, asked, answers, end = b'', 0, list(answers), time.time() + 60
+            while time.time() < end:
+                if not select.select([fd], [], [], 1)[0]:
+                    continue
+                try:
+                    data = os.read(fd, 65536)
+                except OSError:
+                    break
+                out += data
+                while answers and out.count(b']: ') + out.count(b'the tasks): ') > asked:
+                    asked += 1
+                    os.write(fd, answers.pop(0).encode() + b'\n')
+            self.out = out.decode(errors='replace').replace('\r', '')
+            code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+            assert not answers, f'not asked for {answers}: {self.out}'
+            return code
+
+        def task(self, *args):
+            return subprocess.run(['task', 'rc.hooks=off', 'rc.context=', 'rc.confirmation=no', 'rc.verbose=nothing', 'rc.bulk=0', *args],
+                                  env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+        def tasks(self):
+            """{first word: task}, the open ones"""
+            return {t['description'].split()[0]: t for t in json.loads(self.task('status:pending', 'or', 'status:waiting', 'export').stdout)}
+    b = Box()
+    b.home, b.tmp = home, tmp_path
+    b.recipe('garden', GARDEN)
+    return b
+
+
+def local_day(stamp):
+    """The date in Toronto; it must be midnight there"""
+    from zoneinfo import ZoneInfo
+    t = datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc).astimezone(ZoneInfo('America/Toronto'))
+    assert (t.hour, t.minute) == (0, 0), stamp
+    return t.date()
+
+
+def test_a_whole_garden(box):
+    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0, box.out
+    t = box.tasks()
+    assert set(t) == {'Measure', 'Order', 'Sow', 'Plant'}
+    assert t['Measure']['tags'] == ['pack', 'garden'] or set(t['Measure']['tags']) == {'pack', 'garden'}
+    assert 'due' not in t['Measure'] and t['Measure']['project'] == 'garden' and t['Plant']['project'] == 'yard'
+    assert [a['description'] for a in t['Measure']['annotations']] == ['Draw them  [[too]] 🎒', '# of beds: count them']
+    assert t['Order']['description'] == 'Order "seeds" $(touch PWNED)'
+    for word, days in (('Order', -70), ('Sow', -42), ('Plant', 7)):         # whole days, whatever the clocks do in between
+        assert local_day(t[word]['due']) == FROST + timedelta(days=days)
+    assert local_day(t['Sow']['wait']) == FROST - timedelta(days=56) and t['Sow']['priority'] == 'H'
+    assert set(t['Sow']['tags']) == {'pack', 'garden', 'warm', '@home'}
+    deps = lambda w: t[w]['depends'] if isinstance(t[w]['depends'], list) else t[w]['depends'].split(',')
+    assert deps('Order') == [t['Measure']['uuid']] and deps('Plant') == [t['Sow']['uuid']]
+    assert box.task('count', '+BLOCKED').stdout.strip() == '3'
+    assert not (box.home / 'hooked').exists() and not list(box.tmp.rglob('PWNED'))
+    assert f'{FROST - timedelta(days=70)}' in box.out and 'rc.context= +pack +garden delete' in box.out
+
+
+def test_never_twice_and_never_back(box):
+    box.run('--recipe', 'garden', answers=[str(FROST), ''])
+    box.task('/Measure/', 'done'), box.task('/Order/', 'delete'), box.task('/Sow/', 'modify', 'mine')
+    assert box.run('--recipe', 'garden', answers=[str(FROST)]) == 0 and 'You have 4 of its 4' in box.out
+    t = box.tasks()
+    assert set(t) == {'mine', 'Plant'}, t
+    # all closed: a new set, beside the old one
+    box.task('/mine/', 'done'), box.task('/Plant/', 'done')
+    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and len(box.tasks()) == 4, box.out
+    assert len(json.loads(box.task('export').stdout)) == 8
+    # another year is another set too
+    later = FROST.replace(day=1, year=FROST.year + 1)
+    assert box.run('--recipe', 'garden', answers=[str(later), '']) == 0
+    assert len(json.loads(box.task('export').stdout)) == 12
+
+
+def test_choose_links_past_the_one_left_out(box):
+    assert box.run('--recipe', 'garden', answers=[str(FROST), 'c', 'y', 'n', 'y', 'n']) == 0, box.out
+    t = box.tasks()
+    assert set(t) == {'Measure', 'Sow'} and t['Measure']['uuid'] in str(t['Sow']['depends'])
+    assert box.run('--recipe', 'garden', answers=[str(FROST), '']) == 0 and 'You have 2 of its 4' in box.out
+    assert set(box.tasks()) == {'Measure', 'Order', 'Sow', 'Plant'}
+
+
+def test_a_date_gone_by_is_said_and_left_off(box):
+    soon = TODAY + timedelta(days=20)
+    assert box.run('--recipe', 'garden', answers=[str(soon), '']) == 0
+    t = box.tasks()
+    assert 'due' not in t['Order'] and 'due' not in t['Sow'] and 'wait' not in t['Sow'] and 'due' in t['Plant']
+    assert box.out.count('gone by: added without a date') == 2
+
+
+@pytest.mark.parametrize('answers, says', [
+    (['whenever', ''], "no date: whenever"), ([str(TODAY - timedelta(days=60)), ''], 'gone by. The next one?'),
+    (['0001-01-01', ''], 'too far off|gone by'), (['9999-12-31', ''], 'too far off'), ([''], 'No tasks added'), ([str(FROST), 'n'], 'No tasks added')])
+def test_other_answers_add_nothing(box, answers, says):
+    import re
+    assert box.run('--recipe', 'garden', answers=answers) == 0 and re.search(says, box.out), box.out
+    assert not box.tasks()
+
+
+def test_without_a_terminal_none_and_dry_run_shows_them(box):
+    for args in ((), ('--yes',)):
+        assert box.run('--recipe', 'garden', *args) == 0 and 'none added' in box.out.lower(), box.out
+    assert box.run('--recipe', 'garden', '--dry-run') == 0 and 'Order "seeds"' in box.out and '(frost - 10wk)' in box.out
+    assert box.run('--recipe') == 0 and 'garden         A garden  (4 tasks)' in box.out
+    assert not box.tasks()
+
+
+def test_days_without_a_year():
+    day = lambda text, today=date(2027, 1, 2): tw.AppManager._day_from(text, today)
+    for text in ('2027-05-10', '05-10', 'May 10', '10 may', 'May 10, 2027'[:6]):
+        assert day(text) == date(2027, 5, 10), text
+    assert day('May 10', date(2027, 6, 1)) == date(2028, 5, 10) and day('02-29') == date(2028, 2, 29)
+    assert day('soon') is day('') is day('13-40') is None
+
+
+def test_use_brings_tasks_and_one_question_serves_all(box):
+    box.recipe('yard', '# Yard\nuse garden\nask frost: Again?\n[shed] Paint the shed  due: frost\n')
+    assert box.run('--recipe', 'yard', answers=[str(FROST), '']) == 0, box.out
+    assert len(box.tasks()) == 5 and all('yard' in t['tags'] for t in box.tasks().values()) and 'Again?' not in box.out
+
+
+@pytest.mark.parametrize('line', ['[x]', '[X y] z', '[a] b  due: tomorrow', '[a] b  due: frost', '[a] b  after: c', '[a] b  priority: 9', '[a] b  tags: 1x',
+                                  '[a] b  project: a b', '[a] b  recur: weekly', '[a] b  done-if: x', '[a] b  due: today  due: today',
+                                  '[a] b\n[a] c', '[a] due: today', 'ask today: When?', 'ask frost:', 'ask a: A?\nask b: B?'])
+def test_lines_that_are_refused(box, line):
+    box.recipe('bad', f'# Bad\n{line}\n')
+    assert box.run('--recipe', 'bad', '--dry-run') == 1 and '[X]' in box.out, box.out
+
+
+def test_a_file_of_your_own_and_hidden_text(box):
+    (box.tmp / 'my-list.recipe').write_text('# Mine\n[a] Look\x1b[31m here\u202e\n    a\tnote\n')
+    assert box.run('--recipe', './my-list.recipe', answers=['']) == 0, box.out
+    t, = box.tasks().values()
+    assert t['description'] == 'Look[31m here' and 'my_list' in t['tags'] and t['project'] == 'my-list'
+
+
+@pytest.mark.parametrize('name', ['garden', 'sample'])
+def test_the_registrys_own(box, name):
+    box.recipe(name, (ROOT / 'recipes' / f'{name}.recipe').read_text())
+    box.task('add', 'my own task')
+    answers = [str(FROST), ''] if name == 'garden' else ['']
+    assert box.run('--recipe', name, answers=[''] + answers if name == 'garden' else answers) == 0, box.out
+    assert len(json.loads(box.task('+pack', 'export').stdout)) > 12
+    if name == 'garden':
+        r = box.task('garden')
+        assert r.returncode == 0 and 'Measure' in r.stdout and 'Mulch' not in r.stdout, r.stdout + r.stderr
+    assert box.task(f'+{name}', 'delete').returncode == 0                   # the one command that takes it away
+    assert set(box.tasks()) == {'my'}

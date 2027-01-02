@@ -94,8 +94,10 @@ def test_remove_demotes_then_clears(env, capsys):
     k = env.keys()
     assert k['context'] == 'work' and k['cmx.contexts'] == '' and k['context.cmx.read'] == ''
     assert not [key for key in k if key.startswith('context.cmx:')]
-    assert at('@-work') == 0
+    assert at('@-old') == 0 and env.keys()['context'] == 'work'
     assert 'No cmx contexts are currently active' in capsys.readouterr().out
+    assert at('@-work') == 0 and env.keys()['context'] == ''        # the last one goes too
+    assert 'Context off: work' in capsys.readouterr().out
 
 
 def test_pause_and_restore(env, capsys):

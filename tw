@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 tw - awesome-taskwarrior package manager and wrapper
-Version: 2.34.0
+Version: 2.35.0
 
 A unified wrapper for Taskwarrior that provides:
 - Transparent pass-through to task command
@@ -10,6 +10,13 @@ A unified wrapper for Taskwarrior that provides:
 - Per-file manifest tracking
 - Checksum verification
 - Dev mode indicator for local development
+
+Updates in v2.35.0:
+- Added: a recipe can hold tasks: `[seeds] Order seeds  due: frost - 10wk  after: beds`, with indented notes, and one
+  question their dates count from (`ask frost: When is your last frost?`). tw --recipe garden, tw --recipe sample.
+  It shows them with their dates and asks; --yes adds none. Once they're finished or deleted, a new set can follow
+- Fixed: tw @- NAME said nothing was active, and left the context on, when it was the last one left
+- Tests: tests/test_tw_recipe_tasks.py
 
 Updates in v2.34.0:
 - Added: tw -I +TAG installs the apps with that tag (tw -I +focus -hook, as in tw -l): it lists them and asks once, and
@@ -443,13 +450,14 @@ import shlex
 import readline
 import uuid
 import contextlib
+import itertools
 import json
 import tempfile
 import textwrap
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 
-VERSION = "2.34.0"
+VERSION = "2.35.0"
 
 # GitHub configuration
 GITHUB_REPO = "linuxcaffe/awesome-taskwarrior"
@@ -1710,9 +1718,40 @@ class RegistryManager:
         installer.chmod(0o755)
         return installer
 
+class RecipeTask(NamedTuple):
+    """A task in a recipe. dates: {'due': (from, days)}, from being 'today' or what the recipe asks."""
+    recipe: str             # its name without folder or .recipe
+    step: str
+    description: str
+    notes: list
+    dates: dict
+    after: list             # steps before it in the same recipe
+    tags: list
+    priority: str
+    project: str
+
+    def uuid(self, batch):
+        return pack_uuid(f'{self.recipe}.recipe', self.step, batch)
+
+    def day(self, name, answers):
+        """The date for due and such, or None. Days are counted on the calendar: task subtracts seconds, which ends up a day
+        off when the clocks change in between."""
+        return answers[self.dates[name][0]] + timedelta(days=self.dates[name][1]) if name in self.dates else None
+
+    def when(self, answers=None):
+        """Its due date for people, or how it is counted"""
+        if 'due' not in self.dates:
+            return ''
+        if answers:
+            return f"{self.day('due', answers):%Y-%m-%d}"
+        start, days = self.dates['due']
+        count = f'{abs(days) // 7}wk' if days % 7 == 0 else f'{abs(days)}d'
+        return start + (f" {'-' if days < 0 else '+'} {count}" if days else '')
+
+
 class Recipe:
-    """A setup in a text file: `use RECIPE`, `app APP`, and any other line a setting of Taskwarrior's, as
-    in .taskrc. The first comment says what it's for. use is followed here: apps and settings come in
+    """A setup in a text file: `use RECIPE`, `app APP`, tasks (`[name] What to do`, notes indented), one `ask`, and any
+    other line a setting of Taskwarrior's, as in .taskrc. The first comment says what it's for. use is followed here: apps and settings come in
     the order Taskwarrior would read them, a used recipe's before the lines of the one that uses it."""
 
     def __init__(self, name, registry):
@@ -1721,7 +1760,56 @@ class Recipe:
         self.sections = {}          # {recipe: [its setting lines]}, used ones first
         self.description = ''
         self.also = []              # worth a look, not installed
+        self.tasks = []             # [RecipeTask]
+        self.ask = None             # (name, question): the date theirs count from
         self._read(name, None, ())
+        for t in self.tasks:
+            for start, _ in t.dates.values():
+                if start not in ('today', (self.ask or [''])[0]):
+                    raise ValueError(f"{t.recipe}, [{t.step}]: no `ask {start}:` line, and not `today`")
+
+    _FIELD = re.compile(r'\s+(due|wait|scheduled|after|tags|priority|project|done-if|depends|recur|until):\s+')
+    _WHEN = re.compile(r'([a-z]\w*)(?:\s*([+-])\s*(\d{1,4})\s*(d|days?|w|wks?|weeks?))?')
+
+    def _task(self, line, label):
+        """`[name] What to do  due: frost - 10wk  after: beds  tags: a, b  priority: H  project: x`"""
+        m = re.fullmatch(r'\[([a-z0-9][a-z0-9-]*)\]\s+(.+)', line)
+        stem = Path(label).name.removesuffix('.recipe')
+        if not re.fullmatch(r'[^\W\d][\w-]*', stem):
+            raise ValueError(f"{label}: tasks are tagged with the recipe's name, so it needs to start with a letter, then letters, digits, - and _")
+        if not m:
+            raise ValueError(f"not `[name] What to do`: {line}")
+        about, *rest = self._FIELD.split(m[2])
+        fields = dict(zip(rest[::2], rest[1::2]))
+        mine = {t.step for t in self.tasks if t.recipe == stem}
+        if about.split(':')[0] in ('due', 'after', 'each-station'):
+            raise ValueError(f"[{m[1]}] starts with a field: first what to do")
+        if len(fields) < len(rest) // 2:
+            raise ValueError(f"[{m[1]}] has a field twice")
+        if m[1] in mine:
+            raise ValueError(f"a second [{m[1]}]")
+        words = lambda key: [w for w in re.split(r'[\s,]+', fields.pop(key, '')) if w]
+        after, tags, dates = words('after'), words('tags'), {}
+        for a in after:
+            if a not in mine:
+                raise ValueError(f"[{m[1]}] is after [{a}], which isn't above it")
+        for tag in tags:
+            if not re.fullmatch(r'[@_]?[^\W\d]\w*', tag):
+                raise ValueError(f"[{m[1]}]: {tag} can't be a tag")
+        for key in ('due', 'wait', 'scheduled'):
+            if key in fields:
+                w = self._WHEN.fullmatch(fields[key].strip())
+                if not w:
+                    raise ValueError(f"[{m[1]}]: {key}: takes `today + 3d` or `frost - 10wk`, not {fields[key]}")
+                days = int(w[3] or 0) * (7 if (w[4] or '').startswith('w') else 1) * (-1 if w[2] == '-' else 1)
+                dates[key] = w[1], days
+                del fields[key]
+        priority, project = fields.pop('priority', '').strip(), fields.pop('project', stem).strip()
+        if priority not in ('', 'H', 'M', 'L') or not re.fullmatch(r'[\w.-]+', project):
+            raise ValueError(f"[{m[1]}]: priority: is H, M or L, and project: one word")
+        if fields:
+            raise ValueError(f"[{m[1]}]: a recipe's task can't have {', '.join(fields)}")
+        return RecipeTask(stem, m[1], about, [], dates, after, tags, priority, project)
 
     @staticmethod
     def about(text):
@@ -1755,9 +1843,15 @@ class Recipe:
             return
         if not chain:
             self.label, self.description = label, self.about(text)[0]
-        settings = []
+        settings, task = [], None       # task: the one that indented lines are notes of
         for n, raw in enumerate(text.splitlines(), 1):
+            raw = Pack._UNSEEN.sub('', raw.replace('\t', ' '))
             line = raw.strip()
+            if task and line and raw[0] == ' ':
+                task.notes.append(line)
+                continue
+            if line and not line.startswith('#'):
+                task = None
             words = re.split(r'\s#', line, maxsplit=1)[0].split()
             also = re.match(r'#\s*also:(.*)', line)
             if also:
@@ -1769,10 +1863,21 @@ class Recipe:
             elif words[0] == 'app' and len(words) == 2:
                 if words[1] not in self.apps:
                     self.apps.append(words[1])
+            elif line[0] == '[':
+                try:
+                    task = self._task(line, label)
+                except ValueError as e:
+                    raise ValueError(f"{label}, line {n}: {e}" if not str(e).startswith(label) else str(e)) from None
+                self.tasks.append(task)
+            elif re.match(r'ask\s+[a-z]\w*:\s*\S', line):
+                name, question = re.match(r'ask\s+([a-z]\w*):\s*(.*)', line).groups()
+                if name == 'today' or self.ask and self.ask[0] != name:
+                    raise ValueError(f"{label}, line {n}: " + ("today is today" if name == 'today' else f"one question is enough, and there's `ask {self.ask[0]}:`"))
+                self.ask = self.ask or (name, question)
             elif re.match(r'include\s+\S|[^\s=#]+\s*=', line):
                 settings.append(line)
             else:
-                raise ValueError(f"{label}, line {n}: not `use RECIPE`, `app APP` or a setting: {line}")
+                raise ValueError(f"{label}, line {n}: not `use RECIPE`, `app APP`, a `[task]` or a setting: {line}")
         self.sections[label] = settings
 
 
@@ -2583,10 +2688,13 @@ class AppManager:
         for name, text in sorted(recipes.items()):
             about, apps = Recipe.about(text)
             try:
-                apps = len(Recipe(name, self.registry).apps)        # those of the recipes it uses too
+                r = Recipe(name, self.registry)
+                apps, tasks = len(r.apps), len(r.tasks)             # those of the recipes it uses too
             except ValueError as e:
                 debug(f"{name}: {e}", 1)
-            print(f"  {name:14s} {about}" + (f"  ({apps} app{'s' * (apps != 1)})" if apps else ''))
+                tasks = 0
+            has = ', '.join(f"{n} {what}{'s' * (n != 1)}" for n, what in ((apps, 'app'), (tasks, 'task')) if n)
+            print(f"  {name:14s} {about}" + (f"  ({has})" if has else ''))
         return True
 
     def install_recipe(self, name, dry_run=False, yes=False):
@@ -2597,7 +2705,10 @@ class AppManager:
         except ValueError as e:
             print(f"[tw] [X] {e}")
             return False
-        return self._install_set(recipe, f'tw --recipe {name}', dry_run, yes)
+        ok = self._install_set(recipe, f'tw --recipe {name}', dry_run, yes)
+        if ok is None:                                  # said no
+            return True
+        return self._offer_recipe_tasks(recipe, f'tw --recipe {name}', dry_run) and ok
 
     def install_tagged(self, tag_filter, dry_run=False, yes=False):
         """tw -I +TAG: the apps tw -l +TAG lists, as if they were a recipe"""
@@ -2606,10 +2717,11 @@ class AppManager:
         if not apps:
             print(f"[tw] [X] No app in the registry has {tag_filter} (tw --tags lists the tags)")
             return False
-        chosen = SimpleNamespace(label=str(tag_filter), description='apps with that tag', apps=apps, sections={}, also=[])
-        return self._install_set(chosen, f'tw -I {tag_filter}', dry_run, yes)
+        chosen = SimpleNamespace(label=str(tag_filter), description='apps with that tag', apps=apps, sections={}, also=[], tasks=[])
+        return self._install_set(chosen, f'tw -I {tag_filter}', dry_run, yes) is not False
 
     def _install_set(self, recipe, command, dry_run, yes):
+        """Show, ask, install. None when the answer was no"""
         metas = self.registry.get_metas(recipe.apps) if recipe.apps else {}
         unknown = [a for a in recipe.apps if a not in metas]
         if unknown:
@@ -2639,7 +2751,8 @@ class AppManager:
         if also:
             print(f"  {'Also worth a look:':22s}{', '.join(also)} (tw -i APP)")
         if not todo and not write:
-            print("[tw] [OK] Nothing to do")
+            if not recipe.tasks:
+                print("[tw] [OK] Nothing to do")
             return True
         if dry_run:
             return True
@@ -2653,7 +2766,7 @@ class AppManager:
                 answer = 'n'
             if answer not in ('', 'y', 'yes'):
                 print("[tw] Nothing installed")
-                return True
+                return None
 
         failed = []
         for i, app in enumerate(todo, 1):
@@ -2789,17 +2902,8 @@ class AppManager:
         if not sys.stdin.isatty():
             print(f"[tw] No terminal to ask, so none added. To add them: {again}")
             return True
-        try:
-            answer = input(f"[tw] Add {'them' if len(new) > 1 else 'it'} to your tasks? [Y/n/choose]: ").strip().lower()
-            if answer in ('c', 'choose'):
-                add = []
-                for t in new:
-                    print(f"\n  {t.description}\n" + ''.join(f"      {note}\n" for note in t.notes), end='')
-                    if input("[tw] Add this one? [Y/n]: ").strip().lower() in ('', 'y', 'yes'):
-                        add.append(t)
-            else:
-                add = new if answer in ('', 'y', 'yes') else []
-        except (EOFError, KeyboardInterrupt):           # not an answer: offered again next time
+        add = self._ask_which(new)
+        if add is None:                                 # not an answer: offered again next time
             print(f"\n[tw] None added. Later: {again}")
             return True
         if add and not self._add_pack_tasks(add):
@@ -2815,6 +2919,145 @@ class AppManager:
               + ('rc.context= ' if context and context != 'none' else '') + where)
         return True
 
+    @staticmethod
+    def _ask_which(new):
+        """Those of these tasks to add; None without an answer"""
+        try:
+            answer = input(f"[tw] Add {'them' if len(new) > 1 else 'it'} to your tasks? [Y/n/choose]: ").strip().lower()
+            if answer not in ('c', 'choose'):
+                return list(new) if answer in ('', 'y', 'yes') else []
+            add = []
+            for t in new:
+                print(f"\n  {t.description}\n" + ''.join(f"      {note}\n" for note in t.notes), end='')
+                if input("[tw] Add this one? [Y/n]: ").strip().lower() in ('', 'y', 'yes'):
+                    add.append(t)
+            return add
+        except (EOFError, KeyboardInterrupt):
+            return None
+
+    @staticmethod
+    def _day_from(text, today):
+        """2027-05-10; or without a year (05-10, May 10, 10 May) the next one. None when it's no date"""
+        text = ' '.join(text.replace(',', ' ').split())
+        try:
+            return datetime.strptime(text, '%Y-%m-%d').date()
+        except ValueError:
+            pass
+        for year in range(today.year, today.year + 9):          # 29 February can be 8 years off
+            for form in ('%m-%d', '%b %d', '%B %d', '%d %b', '%d %B'):
+                with contextlib.suppress(ValueError):
+                    day = datetime.strptime(f'{year} {text}', f'%Y {form}').date()
+                    if day >= today:
+                        return day
+        return None
+
+    def _offer_recipe_tasks(self, recipe, command, dry_run=False):
+        """Ask the recipe's question, show its tasks with their dates, ask, add them. They are one set for the year, known
+        by their UUIDs: run again, it offers what you don't have of it, and when all of it is closed, a new set."""
+        tasks = recipe.tasks
+        if not tasks:
+            return True
+        n = f"{len(tasks)} task{'s' * (len(tasks) > 1)}"
+        if dry_run:
+            print(f"  {'Tasks:':22s}{n}" + (f". It asks: {recipe.ask[1]}" if recipe.ask else ''))
+            for t in tasks:
+                print(f"{'':24s}{t.description}" + (f"  ({t.when()})" if t.dates else ''))
+            return True
+        if not sys.stdin.isatty():
+            print(f"[tw] It comes with {n}. No terminal to ask, so none added. To add them: {command}")
+            return True
+        today = datetime.now().date()
+        answers, year = {'today': today}, today.year
+        if recipe.ask:
+            name, question = recipe.ask
+            last = max([t.dates[k][1] for t in tasks for k in t.dates if t.dates[k][0] == name], default=0)
+            while name not in answers:
+                try:
+                    text = input(f"[tw] {question} (like {today.year}-05-10, or May 10; Enter skips the tasks): ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    text = ''
+                if not text:
+                    print(f"[tw] No tasks added. Later: {command}")
+                    return True
+                day = self._day_from(text, today)
+                try:
+                    if day is None:
+                        print(f"[tw] That's no date: {text}")
+                    elif day + timedelta(days=last) < today:
+                        print("[tw] Then all of it has gone by. The next one?")
+                    else:
+                        min(day + timedelta(days=d) for t in tasks for _, d in t.dates.values())    # still on the calendar?
+                        answers[name] = day
+                except OverflowError:
+                    print(f"[tw] That's too far off: {text}")
+            year = answers[name].year
+
+        for count in itertools.count(1):
+            batch = f'{year}' if count == 1 else f'{year}.{count}'
+            have = self._tasks_by_uuid([t.uuid(batch) for t in tasks])
+            if have is None:
+                print(f"[tw] [!] It comes with {n}, but Taskwarrior didn't answer. Later: {command}")
+                return False
+            if not have or any(t['status'] not in ('completed', 'deleted') for t in have.values()):
+                break
+        tag = Path(recipe.label).name.removesuffix('.recipe').replace('-', '_')
+        context = self._rc_value('context')
+        mine = ('rc.context= ' if context and context != 'none' else '') + f'+pack +{tag}'
+        new = [t for t in tasks if t.uuid(batch) not in have]
+        if have:
+            print(f"[tw] You have {len(have)} of its {n} already: task {mine}")
+        if not new:
+            return True
+        late = [t for t in new if 'due' in t.dates and t.dates['due'][0] != 'today' and t.day('due', answers) < today]
+        print(f"[tw] {recipe.label} comes with {n}:" if not have else "[tw] The others:")
+        for t in new:
+            print(f"       {t.when(answers):12s}{t.description}" + ('  (gone by: added without a date)' if t in late else ''))
+        add = self._ask_which(new)
+        if not add:
+            print(('\n' if add is None else '') + f"[tw] No tasks added. Later: {command}")
+            return True
+        if not self._add_recipe_tasks(tasks, add, late, have, batch, answers, tag):
+            print(f"[tw] [X] Taskwarrior didn't take them. To try again: {command}")
+            return False
+        print(f"[tw] [+] Added {len(add)} task{'s' * (len(add) > 1)}. To see {'them' if len(add) > 1 else 'it'}: task {mine}\n"
+              f"[tw] To be rid of them all: task {mine} delete")
+        return True
+
+    def _add_recipe_tasks(self, tasks, add, late, have, batch, answers, tag):
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        stamp = lambda when: when.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        steps = {(t.recipe, t.step): t for t in tasks}
+        there = {t.uuid(batch) for t in add} | {u for u, t in have.items() if t['status'] not in ('completed', 'deleted')}
+
+        def waits_for(t):
+            """The steps before it, and instead of one that was left out, those before that"""
+            for before in (steps[t.recipe, a] for a in t.after):
+                if before.uuid(batch) in there:
+                    yield before.uuid(batch)
+                elif before.uuid(batch) not in have:
+                    yield from waits_for(before)
+
+        data = []
+        for t in add:
+            task = {'uuid': t.uuid(batch), 'status': 'pending', 'entry': stamp(now), 'description': t.description,
+                    'project': t.project, 'tags': list(dict.fromkeys(['pack', tag, *t.tags]))}
+            for key in t.dates:
+                day = t.day(key, answers)
+                if t not in late and not (key == 'wait' and day <= answers['today']):
+                    task[key] = stamp(datetime(day.year, day.month, day.day))       # midnight here
+            if t.priority:
+                task['priority'] = t.priority
+            if t.after:
+                task['depends'] = list(dict.fromkeys(waits_for(t)))
+                if not task['depends']:
+                    del task['depends']
+            if t.notes:         # a second apart, which keeps them in order
+                task['annotations'] = [{'entry': stamp(now + timedelta(seconds=i - len(t.notes))), 'description': note}
+                                       for i, note in enumerate(t.notes)]
+            data.append(task)
+        return self._import_tasks(data)
+
     def _add_pack_tasks(self, tasks):
         now = datetime.now(timezone.utc).replace(microsecond=0)
         stamp = lambda i: (now + timedelta(seconds=i)).strftime('%Y%m%dT%H%M%SZ')
@@ -2825,9 +3068,12 @@ class AppManager:
             if t.notes:         # a second apart, which keeps them in order
                 task['annotations'] = [{'entry': stamp(i - len(t.notes)), 'description': note} for i, note in enumerate(t.notes)]
             data.append(task)
+        return self._import_tasks(data)
+
+    def _import_tasks(self, data):
         r = self._task_quietly(['import', '-'], input=json.dumps(data, ensure_ascii=False))      # 2.6.2 breaks an escaped emoji
         debug(f"task import: {r.returncode} {r.stdout} {r.stderr}", 2)
-        return r.returncode == 0 and len(self._tasks_by_uuid([t.uuid for t in tasks]) or ()) == len(tasks)
+        return r.returncode == 0 and len(self._tasks_by_uuid([t['uuid'] for t in data]) or ()) == len(data)
 
     def show_packs(self, app_name='', dry_run=False):
         """tw --packs: every installed app's steps and how they stand. With an app: its notes too, then offer them."""
@@ -4156,8 +4402,9 @@ Still from the Network:
 Recipes (tw --recipe NAME)
 ==========================
 
-A recipe is a text file that says what a setup is: apps, and settings of
-Taskwarrior's. tw installs what it lists.
+A recipe is a text file that says what a setup is: apps, settings of
+Taskwarrior's, and tasks. tw installs what it lists, and asks before it adds
+any task.
 
 Usage:
   tw --recipe                          List them
@@ -4165,7 +4412,7 @@ Usage:
   tw --recipe <name>                   Show, ask, install
   tw --recipe ./mine.recipe            One of your own
   tw --from ~/dev --recipe <name>      From local files (tw --help from)
-  tw --recipe <name> --yes             Don't ask: for scripts
+  tw --recipe <name> --yes             Don't ask: for scripts. Adds no tasks
 
 What's in One:
   # Capture: out of your head, fast    The first comment says what it's for
@@ -4175,6 +4422,14 @@ What's in One:
   report.inbox.filter=project.none:    Any other line: as in .taskrc
   include dark-256.theme
 
+Tasks in One (tw --recipe garden has more):
+  ask frost: When is your last frost?  One question: a date
+  [beds] Measure the beds              A name of its own, and what to do
+      Draw them too                    A note: indented, it becomes an annotation
+  [seeds] Order seeds  due: frost - 10wk  after: beds
+  Also:  wait: today + 3d   scheduled:   tags: shop, phone   priority: H
+         project: home     (without it, the recipe's name)
+
 How it Works:
   - Apps you have are left as they are, not updated. One that fails doesn't stop
     the rest: run the recipe again and it does what's left
@@ -4182,7 +4437,11 @@ How it Works:
     yours: whatever you set in .taskrc, included.rc or local.rc wins
   - An app that keeps its settings in a file only it reads (dashboard.rc, say)
     doesn't see a recipe's
-  - To undo: tw -r <app>, and delete the recipe's part of recipes.rc
+  - Its tasks are tagged +pack and with the recipe's name. They are one set per
+    year: run it again and it offers what you don't have, or, when all of them are
+    finished or deleted, a new set
+  - To undo: tw -r <app>, and delete the recipe's part of recipes.rc; for its tasks:
+    task +pack +<name> delete
 """,
     'packs': """
 Packs (tw --packs)
@@ -4596,6 +4855,10 @@ class Cmx:
         """@-: take a context out of the active set; one left becomes a regular context."""
         current = self.current
         if not current:
+            if name and name == self.rc.get('context'):         # the last one of a set, or never in one
+                self._write({'context': ''})
+                print(f"Context off: {name}")
+                return 0
             print("No cmx contexts are currently active")
             return 0
         if name not in current:

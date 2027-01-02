@@ -1,0 +1,38 @@
+# Plant a garden this year: what to do when, counted from your last frost
+# also: events
+ask frost: When is your last frost?
+
+report.garden.description=The garden: what you can do next
+report.garden.filter=project:garden status:pending -BLOCKED
+report.garden.columns=id,due,due.relative,description.count
+report.garden.labels=ID,Due,In,Description
+report.garden.sort=due+,entry+
+
+[beds] Measure the beds, and draw them
+    Watch where the sun is: most vegetables want six hours of it or more
+    Draw last year's too: tomatoes and beans like a new place each year
+[choose] Choose what to grow   after: beds
+    Start with what you like to eat. Five kinds is plenty the first year
+    Tomatoes, peas, beans, lettuce and garlic are what these tasks are about: delete what you don't grow
+[seeds] Order seeds   due: frost - 10wk   after: choose
+    The packet knows better than these tasks: go by its dates when they differ
+[compost] Get compost, pots and soil for seedlings   due: frost - 8wk
+[tomatoes-in] Sow tomatoes indoors   due: frost - 6wk   after: seeds
+    Warm until they're up, then as much light as you can give them
+[dig] Clear the beds and work in the compost   due: frost - 5wk   after: beds, compost
+    Not while the ground is wet: squeeze a handful, and it should crumble
+[peas] Sow peas outside   due: frost - 4wk   after: seeds, dig
+    They don't mind a light frost. Give them something to climb
+[lettuce] Sow the first lettuce outside   due: frost - 3wk   after: seeds, dig
+    A short row every two weeks, and you'll have it all summer
+[harden] Get the tomatoes used to the outdoors   due: frost + 1wk   after: tomatoes-in
+    An hour in the shade on the first day, longer every day, for a week or so
+[tomatoes-out] Plant the tomatoes out   due: frost + 2wk   after: harden, dig
+    Deep, up to the first leaves. Look at the forecast first: one cold night undoes it
+[beans] Sow beans outside   due: frost + 2wk   after: seeds, dig
+[mulch] Mulch around everything   due: frost + 5wk   after: tomatoes-out
+    Less weeding, less watering
+[garlic] Plant garlic for next year   due: frost + 22wk   after: dig
+    Before the ground freezes, pointed end up
+[notes] Write down what worked   due: frost + 24wk
+    What you'd grow again, and where it stood: next year's first task will ask

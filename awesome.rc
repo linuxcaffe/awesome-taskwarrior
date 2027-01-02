@@ -355,3 +355,12 @@ debug       = no
 status      = testing
 envar_ready = yes
 tw_web      = yes      # never prompts
+
+[geo]
+path        = ~/dev/tw-geo
+type        = script
+timing      = no
+debug       = no
+status      = release
+envar_ready = yes
+tw_web      = yes      # its context works there; pinning is for the phone or a terminal
