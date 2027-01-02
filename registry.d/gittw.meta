@@ -2,7 +2,7 @@
 # Syncs your whole ~/.task (tasks, config, hooks, scripts, themes) between stations through git, merging tasks by UUID and field
 
 name=gittw
-version=0.16.0
+version=0.16.1
 type=hook
 description=Syncs your whole ~/.task (tasks, config, hooks, scripts, themes) between stations through git, merging tasks by UUID and field
 repo=https://github.com/linuxcaffe/gittw
@@ -11,7 +11,7 @@ files=gittw.py:script:~/.task/scripts/gittw,on-exit_gittw.py:hook,on-add_zz-gitt
 included=share.rc
 tags=git,sync,backup,history,undo,hook,data-safety
 
-checksums=1de399b256b01fc417c890edb7cd6bb6da52e15533094891677d8e58b2efb3bc,803ea078c67eaa40fa23ff7db8b286c21a75573d5ea55a772835d80585cceb9e,e2cf1f28df59179c3020701c3587dec1274c77f0864c9253c985e24877a11211,eb8ee90280b3db717938c2d07cca8e9005b5aa60547978045c5b12660f1c9850,8f7394f3e1ca568482ce93df6c10221225373d0dd673161ca3d745dcd9afa164,1fe68ecabdd964ee1223105ae2c50422a11d6b04edca2e80eaad40f754a19cef
+checksums=2a59aa0da5cbf1f35773742edf06b7321006a9b64b39e04f13ca186db0551d71,803ea078c67eaa40fa23ff7db8b286c21a75573d5ea55a772835d80585cceb9e,e2cf1f28df59179c3020701c3587dec1274c77f0864c9253c985e24877a11211,eb8ee90280b3db717938c2d07cca8e9005b5aa60547978045c5b12660f1c9850,8f7394f3e1ca568482ce93df6c10221225373d0dd673161ca3d745dcd9afa164,aa9a9d5b8826e0c434e517067230f5c44a5f0bc88a11568779a196758ba93d2b
 
 author=linuxcaffe + Claude
 license=MIT

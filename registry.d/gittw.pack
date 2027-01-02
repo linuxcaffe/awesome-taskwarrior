@@ -1,0 +1,10 @@
+# gittw: after installing (tw --packs gittw)
+[connect] Connect your tasks to a private git repository   done-if: .git
+    Make an empty, private one first (GitHub, Codeberg...), with no README in it
+    gittw init git@github.com:you/tasks.git
+    Then send it: gittw sync
+[group] Share some tasks with someone: make or join a group   done-if: .git/gittw-groups
+    Working alone? Delete this task
+    Your name first, in ~/.task/local.rc: gittw.user = sam
+    To make one: gittw group create NAME ADDRESS (an empty, private repository)
+    Invited? gittw group join NAME ADDRESS
