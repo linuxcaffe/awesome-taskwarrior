@@ -177,7 +177,7 @@ task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches 
 - [clog](https://github.com/linuxcaffe/clog) v1.5.1 — Colors the words that matter in Taskwarrior reports, on top of your theme, by regex rules per report; and log files (tail -f x.log | clog)
 - [dash](https://github.com/linuxcaffe/tw-dash) v0.2.3 — Your tasks at a glance in the terminal: the most pressing one, totals, what's due, your own panels
 - [deps-mgmt](https://github.com/linuxcaffe/tw-deps-mgmt-hook) v0.3.1 — Manages finishing and deleting tasks that have dependencies, and shows dependency trees
-- [events](https://github.com/linuxcaffe/tw-events) v0.4.1 — Puts the calendar's non-task entries into Taskwarrior as holidays: public holidays, moon phases, seasons, clock changes and your own events
+- [events](https://github.com/linuxcaffe/tw-events) v0.5.0 — Named dates: event:last_frost-4w sets a task's due. And holidays, the moon, seasons and your own events in your calendar
 - [fzf](https://github.com/linuxcaffe/tw-fzf) v0.1.1 — Find a task as you type, and act on it (tw fzf garden, tw +work fzf); needs fzf
 - [geo](https://github.com/linuxcaffe/tw-geo) v0.2.0 — Tags get places, and a context hides what you can't do from here (tw geo pin @shop, tw @+ geo)
 - [mobilize](https://github.com/linuxcaffe/tw-mobilize) v0.12.1 — Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes

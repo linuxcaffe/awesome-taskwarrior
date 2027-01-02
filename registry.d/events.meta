@@ -1,16 +1,17 @@
 # events.meta
-# Puts the calendar's non-task entries into Taskwarrior as holidays: public holidays, moon phases, seasons, clock changes and your own events
+# Named dates: event:last_frost-4w sets a task's due. And holidays, the moon, seasons and your own events in your calendar
 
 name=events
-version=0.4.1
+version=0.5.0
 type=wrapper
-description=Puts the calendar's non-task entries into Taskwarrior as holidays: public holidays, moon phases, seasons, clock changes and your own events
+description=Named dates: event:last_frost-4w sets a task's due. And holidays, the moon, seasons and your own events in your calendar
 repo=https://github.com/linuxcaffe/tw-events
 base_url=https://raw.githubusercontent.com/linuxcaffe/tw-events/main
-files=events.py:script:~/.task/scripts/events,README.md:doc
-tags=holidays, calendar, holidata, moon, solstice, equinox, dst, events, ghost, config
+files=events.py:script:~/.task/scripts/events,on-add_event.py:hook,on-modify_event.py:hook,named-dates.rc:config,README.md:doc
+included=named-dates.rc
+tags=dates, named-dates, hook, holidays, calendar, holidata, moon, solstice, equinox, dst, events, ghost, config
 
-checksums=86fccc3f676e1ed8f9bfd43cbc5639ebbbb8afc34f89a110d1564363b57490af,44ddcf7e5cc7992e3f065cd9c227d2e2565380fe6687aa3c2ee329a0d26bfa3a
+checksums=7941bfa585384dd300a3ea87b86b89f72b85094648d18e64119b65989a948320,2e2b23a0ceee8870f39b71d94b4dfc1b5018a28c3ee14356583ce66cca40ce50,2e2b23a0ceee8870f39b71d94b4dfc1b5018a28c3ee14356583ce66cca40ce50,9be0a9709954b95e295988552dcf2b7134f8241e0af683413af32140ed120bbd,4207c854d36bb9b2bf5eb19a34059bcb6a43929434a6024696cdec264f8410e7
 
 author=linuxcaffe + Claude
 license=MIT
