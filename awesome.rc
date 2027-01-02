@@ -181,6 +181,16 @@ envar_ready = yes
 skip_testing = yes     # its suite is tests/run.sh (tmux), not test-*.py: run it before a release
 tw_web      = no       # terminal UI
 
+[tw-vim]
+path        = ~/dev/tw-vim
+type        = ui
+timing      = no
+debug       = no       # vimscript; the pipeline's stages are for Python and shell
+status      = release
+envar_ready = yes
+skip_testing = yes     # its suite is pytest tests/, not test-*.py: run it before a release
+tw_web      = no       # vim
+
 [tw-tui]
 path        = ~/dev/tw-tui
 type        = ui
