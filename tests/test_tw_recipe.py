@@ -294,6 +294,7 @@ def test_their_settings_work(box):
     (box.home / 'all.rc').write_text('\n'.join(l for n in real().list_recipes() for ls in tw.Recipe(n, real()).sections.values() for l in ls))
     (box.home / '.taskrc').write_text('data.location=~/.task\nnews.version=9.9.9\nconfirmation=no\ninclude ~/all.rc\n')
     task = lambda *a: subprocess.run(['task', 'rc.verbose=nothing', *a], env=box.env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    task('add', 'milk', 'in', 'the', 'fridge'), task('add', 'project:home', 'sorted')
+    task('add', 'milk', 'in', 'the', 'fridge'), task('add', 'project:home', 'sorted'), task('add', 'project:home', '+inbox', 'again'), task('log', 'finished')
     r = task('inbox')
-    assert r.returncode == 0 and 'milk in the fridge' in r.stdout and 'sorted' not in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 0 and 'milk in the fridge' in r.stdout and 'again' in r.stdout \
+        and 'sorted' not in r.stdout and 'finished' not in r.stdout, r.stdout + r.stderr

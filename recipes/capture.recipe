@@ -5,9 +5,10 @@ app wikitags           # :tags: in the middle of a sentence
 app auto               # fills in the rest, by your rules
 app time-defaults      # a date without a time gets a sensible one
 
-# What you've caught but not sorted: `task inbox`. Give a task a project and it leaves
-report.inbox.description=Captured, no project yet
-report.inbox.filter=status:pending project.none:
-report.inbox.columns=id,entry.age,description,tags
-report.inbox.labels=ID,Age,Description,Tags
+# What you've caught but not sorted: `task inbox`. That's what has no project yet, and anything tagged +inbox:
+# give a task a project and it leaves; tag it and it's back, project and all
+report.inbox.description=To sort: no project yet, or +inbox
+report.inbox.filter=status:pending ( project.none: or +inbox )
+report.inbox.columns=id,entry.age,project,description,tags
+report.inbox.labels=ID,Age,Project,Description,Tags
 report.inbox.sort=entry+
