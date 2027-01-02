@@ -177,7 +177,7 @@ task pages by itself, and `-p` switches that off for once), `tw -A 42` attaches 
 - [fzf](https://github.com/linuxcaffe/tw-fzf) v0.1.1 — Find a task as you type, and act on it (tw fzf garden, tw +work fzf); needs fzf
 - [mobilize](https://github.com/linuxcaffe/tw-mobilize) v0.12.1 — Sets up a station (an Android phone in Termux, or Linux) from your gittw repo, with tw-web, m-sync and task notes
 - [taskopen](https://github.com/linuxcaffe/taskopen) v2.2.0 — Acts on a task's annotations (tw 42 open): opens links and files, shows nb notes and hledger transactions, or runs a rule of your own
-- [tw-tweak](https://github.com/linuxcaffe/tw-tweak) v1.12.0 — Adjust Taskwarrior from the terminal: tabs for urgency, color themes, hooks, reports, contexts, UDAs and aliases, with a live preview
+- [tw-tweak](https://github.com/linuxcaffe/tw-tweak) v1.13.0 — Adjust Taskwarrior from the terminal: tabs for urgency, color themes, hooks, reports, contexts, UDAs and aliases, with a live preview
 
 ### Scripts
 
